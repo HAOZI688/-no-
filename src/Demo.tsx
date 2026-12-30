@@ -1,3 +1,5 @@
+import { Experiment } from "./Experiment";
+import { angles } from "./experience";
 import React, { useState } from "react";
 import {
   ArrowRight,
@@ -599,6 +601,7 @@ export function Demo({ s, onDone }: { s: Preview; onDone?: () => void }) {
           }}
         />
       </div>
+      {s.angle && <Experiment s={s} key={"exp-" + reset} />}
       <footer>
         {ok ? (
           <>
@@ -642,11 +645,17 @@ export function Portfolio({ s }: { s: Preview }) {
         </div>
         <div>
           <small>02　设计取舍</small>
-          <p>{x.trade}</p>
+          <p>
+            {x.trade}
+            {s.angle ? angles[s.angle].trade : ""}
+          </p>
         </div>
         <div>
           <small>03　体验路径</small>
-          <p>{x.steps.join(" → ")}</p>
+          <p>
+            {x.steps.join(" → ")}
+            {s.angle ? " → " + angles[s.angle].task : ""}
+          </p>
         </div>
         {s.contribution && (
           <div>

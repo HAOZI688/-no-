@@ -1,3 +1,4 @@
+import { angles, evidence, privateGuide } from "./experience";
 import JSZip from "jszip";
 import {
   type Job,
@@ -125,7 +126,9 @@ export async function exportJob(
   if (format === "docx") return save(await word(j), name + ".docx");
   if (format === "pdf") return save(await pdf(), name + ".pdf");
   const z = new JSZip(),
-    s = specs[j.kind];
+    s = specs[j.kind],
+    source = evidence(j),
+    angle = source ? angles[source.angle] : null;
   z.file("01_定制简历.pdf", await pdf());
   z.file("02_可编辑简历.docx", await word(j));
   z.file("03_交互作品.html", await html(j));
@@ -137,10 +140,14 @@ export async function exportJob(
       titleOf(j) +
       "\n\n" +
       s.pitch +
+      "\n\n## 复盘原项目\n\n" +
+      privateGuide(j) +
       "\n\n## 演示顺序\n\n" +
       s.steps.join(" → ") +
+      (angle ? " → " + angle.task : "") +
       "\n\n## 关键取舍\n\n" +
       s.trade +
+      (angle?.trade || "") +
       "\n\n## 练习问题\n\n" +
       questions(j)
         .map((q, i) => i + 1 + ". " + q + "\n\n" + (j.answered[i] || ""))
@@ -153,6 +160,8 @@ export async function exportJob(
       j.role +
       "\n\n" +
       j.jd +
+      "\n\n## 作品与经历的关系\n\n" +
+      privateGuide(j) +
       "\n\n## 入选材料与重合词\n\n" +
       j.facts
         .filter((f) => f.on)

@@ -1748,3 +1748,357 @@ blockquote {
 .tabs button:hover {
   color: var(--orange);
 }
+.basis {
+  margin: 18px 0;
+  border: 1px solid #e0ded5;
+  background: #fcfbf7;
+  border-radius: 14px;
+  padding: 16px 18px;
+}
+.basisTitle,
+.bridge,
+.privacyLine,
+.refreshBasis,
+.angleLab h4,
+.refNote {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.basisTitle strong {
+  font-size: 15px;
+}
+.basisTitle > span,
+.sourceBadge {
+  font-size: 12px;
+  color: #36634b;
+  background: #e5f2ea;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.basis[data-mode="补强练习"] .basisTitle > span {
+  background: #ffe7d7;
+  color: #9a4823;
+}
+.basisTitle button,
+.refNote button {
+  margin-left: auto;
+  color: #ac4823;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.basis p,
+.interviewSource p {
+  font-size: 13px;
+  color: #525955;
+  margin-top: 8px;
+}
+.basis blockquote {
+  margin: 13px 0;
+  padding: 9px 14px;
+  background: white;
+  font-size: 14px;
+  line-height: 1.7;
+  color: #393d42;
+  border-radius: 0 8px 8px 0;
+}
+.bridge {
+  font-size: 13px;
+  gap: 6px;
+  line-height: 1.55;
+}
+.bridge svg {
+  color: #9c9996;
+}
+.bridge strong,
+.optionBasis {
+  color: #a74d28;
+}
+.privacyLine {
+  font-size: 11px;
+  margin-top: 10px;
+  gap: 4px;
+}
+.refreshBasis {
+  font-size: 13px;
+  margin-top: 12px;
+  color: #9d411d;
+}
+.candidates {
+  margin-top: 12px;
+  border-top: 1px solid #dfdfd9;
+  padding-top: 4px;
+  max-height: 325px;
+  overflow: auto;
+}
+.candidates > button {
+  width: 100%;
+  justify-content: space-between;
+  padding: 10px 13px;
+  background: white;
+  border: 1px solid #e7e4da;
+  border-radius: 10px;
+  font-size: 13px;
+  margin-top: 7px;
+}
+.candidates > button.pinned,
+.candidates > button:hover {
+  border-color: #f29470;
+  color: #a7451f;
+}
+.candidates .actions {
+  margin: 12px auto;
+  gap: 16px;
+}
+.candidates small {
+  margin-left: 9px;
+}
+.candidates p {
+  margin: 4px 0;
+}
+.refNote {
+  background: #fbf6f1;
+  color: #534c45;
+  border-radius: 9px;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin: 15px 0;
+}
+.refNote strong {
+  margin-right: 10px;
+}
+.refNote > div {
+  flex: 1;
+  min-width: 150px;
+}
+.optionBasis {
+  display: block;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.interviewSource {
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: #fbf6f1;
+  border-radius: 12px;
+}
+.angleLab {
+  border-top: 1px solid #0001;
+  padding: 18px 22px 20px;
+  background: white;
+}
+.angleLab h4 {
+  color: var(--ink2);
+  margin-bottom: 12px;
+}
+.angleLab h4 small {
+  margin-left: auto;
+  font-weight: normal;
+}
+.angleGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  align-items: center;
+}
+.angleGrid .range {
+  margin: 12px 0 0;
+}
+.angleGrid p {
+  font-size: 13px;
+  color: #666a6d;
+}
+.outcome {
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--ink2) 7%, white);
+  padding: 14px 18px;
+}
+.outcome b {
+  color: var(--ink2);
+  font-size: 22px;
+  display: block;
+}
+@media (max-width: 670px) {
+  .angleLab,
+  .basis {
+    padding: 13px;
+  }
+  .angleGrid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .facthead {
+    flex-wrap: wrap;
+  }
+  .basisTitle {
+    gap: 5px;
+  }
+  .basisTitle strong {
+    font-size: 14px;
+  }
+  .basisTitle button,
+  .basisTitle > span {
+    font-size: 12px;
+  }
+  .bridge {
+    font-size: 12px;
+  }
+}
+
+.compareLink,
+.compare a {
+  color: #a8421b;
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 14px;
+  text-decoration: none;
+}
+.compareLink:hover,
+.compare a:hover {
+  text-decoration: underline;
+}
+.compare {
+  width: min(1040px, 92%);
+  margin: 0 auto 50px;
+}
+.compare header,
+.compareFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+.compare header {
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.compare > h1 {
+  font-size: clamp(24px, 3vw, 35px);
+  margin: 40px 0 8px;
+}
+.compare > p {
+  color: #545a5b;
+  font-size: 15px;
+}
+.compare > p b {
+  color: #ad4922;
+}
+.switchCV {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  margin: 28px 0 16px;
+}
+.switchCV button {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 15px 6px;
+  font-weight: 600;
+  font-size: 16px;
+}
+.switchCV button[aria-pressed="true"] {
+  background: #fff2eb;
+  color: #a23f17;
+  border-color: var(--orange);
+}
+.compareBody {
+  display: grid;
+  grid-template-columns: 1fr 1.85fr;
+  gap: 16px;
+}
+.compare article,
+.liveSample,
+.compareView {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.compare article {
+  padding: 24px;
+}
+.compare article small,
+.followup small {
+  font-weight: 600;
+  color: #836949;
+}
+.compare article p {
+  margin: 10px 0 22px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.88;
+}
+.compare article h3 {
+  margin: 10px 0;
+  font-size: 17px;
+}
+.liveSample .angleLab {
+  border: 0;
+  padding: 24px;
+}
+.liveSample h4 {
+  font-size: 17px;
+}
+.followup {
+  margin: 0 24px 23px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.followup p {
+  margin-top: 6px;
+}
+.compareFoot {
+  margin: 24px 0;
+  flex-wrap: wrap;
+}
+.compareView {
+  padding: 24px;
+}
+@media (max-width: 760px) {
+  .compare header {
+    padding: 13px 0;
+  }
+  .compare > h1 {
+    margin: 21px 0 10px;
+  }
+  .compare > p {
+    font-size: 13px;
+  }
+  .compareBody {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .switchCV {
+    gap: 6px;
+    margin: 16px 0 10px;
+  }
+  .switchCV button {
+    font-size: 13px;
+    gap: 6px;
+    flex-direction: column;
+    padding: 10px 4px;
+  }
+  .compare article,
+  .liveSample .angleLab,
+  .compareView {
+    padding: 15px;
+  }
+  .compare article p {
+    font-size: 14px;
+    margin: 5px 0 10px;
+    padding-bottom: 10px;
+  }
+  .compare article h3 {
+    font-size: 15px;
+    margin: 3px 0;
+  }
+  .followup {
+    margin: 0 15px 15px;
+  }
+  .liveSample h4 {
+    font-size: 15px;
+  }
+}

@@ -1,3 +1,13 @@
+import {
+  angles,
+  jdFocus,
+  connection,
+  evidence,
+  label,
+  options,
+  personalizeMenu,
+  type Angle,
+} from "./experience";
 export const examples = [
   "负责企业知识库问答，设计 RAG 检索评测、引用定位和无答案拒答策略。",
   "负责多模型 API 网关，设计模型路由、超时降级和单次调用成本对比。",
@@ -204,6 +214,8 @@ export function groupLines(lines: string[]) {
   };
   return lines.map((raw) => {
     const key = raw.replace(/[：:：#\s【】]/g, "");
+    // A portfolio exercise reimported from an OfferLab resume is not work history.
+    if (/^个人作品\s*·/.test(raw)) group = "其他信息";
     const section = groups.includes(key)
       ? key
       : Object.hasOwn(headers, key)
@@ -233,6 +245,9 @@ export type Fact = {
   sim: number;
 };
 export type Job = {
+  // undefined identifies V1 snapshots. null is an explicit exercise without a CV source.
+  basisId?: number | null;
+
   parameters?: Limits;
   id: string;
   created: number;
@@ -278,6 +293,8 @@ export function limits(jd: string): Limits {
   };
 }
 export type Preview = {
+  angle?: Angle;
+
   parameters?: Limits;
   name: string;
   role: string;
@@ -297,7 +314,7 @@ export const parts = (s: string) =>
 export const includes = (a: string, b: string) =>
   a.toLowerCase().includes(b.toLowerCase());
 export function choose(jd: string) {
-  const text = jd.replace(/(?:不要求|不涉及|无需|无须)[^，,。；\n]*/g, "");
+  const text = jdFocus(jd);
   return kinds
     .map((k) => {
       const hits = specs[k].tags.filter((tag) => includes(text, tag));
@@ -332,7 +349,13 @@ export function menuFor(jd: string) {
     3,
   );
 }
-export const titleOf = (j: Job) => j.theme.trim() || specs[j.kind].name;
+export function titleOf(j: Job) {
+  const e = evidence(j);
+  return (
+    j.theme.trim() ||
+    specs[j.kind].name + (e ? " · " + angles[e.angle].name : "")
+  );
+}
 export function splitFacts(raw: string) {
   return raw
     .split(/\n+/)
@@ -389,8 +412,7 @@ export function construct(
   sim: number[] = [],
   choice?: Kind,
 ): Job {
-  const menu = menuFor(jd),
-    kind = choice || menu[0];
+  const defaults = menuFor(jd);
   const lines = splitFacts(profile.raw),
     metadata = groupLines(lines);
   const facts = lines
@@ -398,12 +420,17 @@ export function construct(
       group: metadata[id].group,
       text,
       id,
-      hit: lineHits(text, jd, kind),
+      hit: lineHits(text, jd, choice || defaults[0]),
       sim: sim[id] || 0,
       on: false,
     }))
     .filter((f) => !metadata[f.id].heading);
+  const scope = { facts, profile, jd };
+  const menu = personalizeMenu(scope, defaults, choose(jd), true);
+  const kind = choice || menu[0];
+  const primary = options(scope, kind, true)[0];
   const score = (f: Fact) =>
+    (primary?.id === f.id ? 50 : 0) +
     f.sim * 4 +
     f.hit.length * 0.25 +
     specs[kind].tags.filter((t) => includes(f.text, t)).length * 0.55;
@@ -445,6 +472,7 @@ export function construct(
       !/@|1[3-9]\d{9}/.test(f.text);
   });
   return {
+    basisId: options(scope, kind)[0]?.id ?? null,
     parameters: limits(jd),
     id: crypto.randomUUID(),
     created: Date.now(),
@@ -492,30 +520,52 @@ export function tasksOf(j: Job) {
   return [...new Set([...chunks, ...specs[j.kind].steps])].slice(0, 3);
 }
 export function previewOf(j: Job): Preview {
+  const e = evidence(j);
   return {
+    angle: e?.angle,
     parameters:
       j.kind === "routing" || j.kind === "budget" ? j.parameters : undefined,
     name: j.profile.name || "作品作者",
     role: j.role,
     kind: j.kind,
     title: titleOf(j),
-    summary: specs[j.kind].pitch,
+    summary: specs[j.kind].pitch + (e ? connection(j.kind, e.angle) : ""),
     contribution: hasClaim(j) ? j.contribution : "",
     accent: j.accent,
     verified: j.verified,
     tasks: j.kind === "general" ? tasksOf(j) : [],
   };
 }
-export const questions = (j: Job) => [
-  specs[j.kind].why,
-  "请现场演示“" +
-    specs[j.kind].steps[1] +
-    "”。如果输入变化，哪些结果应该跟着变？",
-  "这份作品里，哪些决策由你负责？哪些功能使用了模拟数据？",
-  ...(j.q ? [j.q] : []),
-];
+export const questions = (j: Job) => {
+  const e = evidence(j),
+    story = e ? angles[e.angle] : null;
+  if (j.basisId === undefined)
+    return [
+      specs[j.kind].why,
+      "请现场演示“" +
+        specs[j.kind].steps[1] +
+        "”。如果输入变化，哪些结果应该跟着变？",
+      "这份作品里，哪些决策由你负责？哪些功能使用了模拟数据？",
+      ...(j.q ? [j.q] : []),
+    ];
+  return [
+    e
+      ? "原简历提到「" +
+        e.terms.join("、") +
+        "」。其中你具体负责什么？哪些结果有记录，哪些只能作为假设？"
+      : "请先讲清「" +
+        specs[j.kind].short +
+        "」的练习范围。还需要什么证据才能证明实际效果？",
+    "请现场演示“" +
+      specs[j.kind].steps[1] +
+      "”。如果输入变化，哪些结果应该跟着变？",
+    story ? story.question + " 请区分原有经历和本次模拟。" : specs[j.kind].why,
+    ...(j.q ? [j.q] : []),
+  ];
+};
 export function resume(j: Job) {
   const selected = j.facts.filter((f) => f.on);
+  const e = evidence(j);
   const sections: { title: string; lines: string[] }[] = [];
   for (const title of groups) {
     const lines = selected
@@ -530,7 +580,9 @@ export function resume(j: Job) {
         j.contribution.trim(),
         "在交互原型中演示" +
           specs[j.kind].proof +
-          "。使用模拟数据，AI 辅助制作。",
+          (e ? "，并可" + angles[e.angle].task : "。") +
+          (j.basisId === undefined ? "" : label(j) + "，") +
+          "使用模拟数据，AI 辅助制作。",
       ],
     });
   return {

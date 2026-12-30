@@ -51,6 +51,18 @@ import {
   includes,
   lineHits,
 } from "./engine";
+import { Compare } from "./Compare";
+import { Basis } from "./Basis";
+import {
+  angles,
+  actionsOf,
+  connection,
+  options,
+  evidence,
+  label,
+  jdFocus,
+  personalizeMenu,
+} from "./experience";
 import { Art, Flight, Mark } from "./Art";
 import { Demo, Portfolio, icons } from "./Demo";
 import { readFile, exportJob } from "./files";
@@ -108,6 +120,7 @@ function App() {
     timer.current = window.setTimeout(() => Toast(""), 4000);
   }
   const setPage = (page: Page, id = "") => {
+    Toast("");
     Page(page);
     Id(id);
     Modal("");
@@ -431,7 +444,14 @@ function App() {
           <section className="inspire">
             <div className="linehead">
               <h2>从示例开始</h2>
-              <span>点击卡片填入示例 JD</span>
+              <a
+                href="#compare"
+                target="_blank"
+                rel="noopener"
+                className="compareLink"
+              >
+                对比三份简历 <ArrowUpRight size={14} />
+              </a>
             </div>
             <div className="cards">
               {(
@@ -727,11 +747,69 @@ function Workspace({
     [cmd, Cmd] = useState(""),
     [more, More] = useState(false),
     [confirm, Confirm] = useState<Kind | null>(null);
+  const sourceMatch = evidence(j);
+  const angle = sourceMatch ? angles[sourceMatch.angle] : null;
+  const originLines = splitFacts(j.profile.raw);
+  const selectedOriginal = j.facts
+    .filter(
+      (f) =>
+        f.on &&
+        f.text.trim() &&
+        ["项目经历", "相关经历", "工作经历"].includes(f.group),
+    )
+    .map((f) => originLines[f.id] || "")
+    .join("\n");
+  const validSelected = actionsOf(selectedOriginal);
+  const hasProgress =
+    j.verified ||
+    !!j.contribution ||
+    j.answered.some(Boolean) ||
+    !!j.q ||
+    !!j.notes.length ||
+    !!j.theme;
+  const resetWork = {
+    verified: false,
+    confirmed: false,
+    contribution: "",
+    q: "",
+    answered: [],
+    notes: [],
+    theme: "",
+  };
+  function refocus(id: number | null, kind: Kind) {
+    if (j.basisId === id && j.kind === kind) return;
+    if (
+      hasProgress &&
+      !window.confirm(
+        "更换作品依据将清空本岗位已有的自定义标题、体验记录、作品关联、助手对话和面试回答。继续吗？",
+      )
+    )
+      return;
+    const menu = personalizeMenu(j, menuFor(j.jd), choose(j.jd));
+    update({
+      ...resetWork,
+      kind,
+      basisId: id,
+      menu: [kind, ...menu.filter((t) => t !== kind)].slice(0, 3),
+    });
+  }
+  function setFacts(facts: Job["facts"]) {
+    const changed = !!sourceMatch && !evidence({ ...j, facts });
+    if (
+      changed &&
+      hasProgress &&
+      !window.confirm(
+        "这条经历正用于当前作品。移除后将切换为独立练习，并清空已有的自定义标题、作品关联、体验记录、助手对话和练习回答。继续吗？",
+      )
+    )
+      return;
+    update({ facts, ...(changed ? { ...resetWork, basisId: null } : {}) });
+  }
   const s = specs[j.kind],
     selected = j.facts.filter((f) => f.on),
     doc = resume(j);
-  const found = s.tags.filter((t) => includes(j.jd, t)),
-    missing = found.filter((t) => !includes(j.profile.raw, t));
+  const found = s.tags.filter((t) => includes(jdFocus(j.jd), t)),
+    missing = found.filter((t) => !includes(validSelected, t));
   const metadata = (k: "company" | "role") => (
     <input
       aria-label={k === "role" ? "岗位名称" : "公司名称"}
@@ -746,7 +824,7 @@ function Workspace({
       show(2);
       return;
     }
-    if (j.verified || j.contribution) {
+    if (hasProgress) {
       Confirm(k);
       return;
     }
@@ -755,6 +833,8 @@ function Workspace({
   function apply(k: Kind) {
     update({
       kind: k,
+      basisId: options(j, k)[0]?.id ?? null,
+      notes: [],
       theme: "",
       contribution: "",
       verified: false,
@@ -767,9 +847,7 @@ function Workspace({
     show(2);
   }
   function edit(i: number, delta: Partial<Job["facts"][number]>) {
-    update({
-      facts: j.facts.map((f, n) => (i === n ? { ...f, ...delta } : f)),
-    });
+    setFacts(j.facts.map((f, n) => (i === n ? { ...f, ...delta } : f)));
   }
   function rewrite(i: number) {
     task("本地模型正在生成改写建议", async () => {
@@ -797,7 +875,14 @@ function Workspace({
       const { answer } = await request("coach", {
         jd: j.jd,
         scenario: titleOf(j),
-        prompt,
+        prompt: sourceMatch
+          ? prompt +
+            " 仅结合原项目“" +
+            sourceMatch.terms.join("、") +
+            "”的经验和新练习“" +
+            angle?.name +
+            "”对比。不得假定做过模拟项目。"
+          : prompt,
       });
       if (!answer) throw Error("模型未返回有效回答");
       if (quiz) {
@@ -853,8 +938,13 @@ function Workspace({
         .replace(/相关|经历|经验|项目|能力|[。，！\s]/g, "");
       if (!query || !j.facts.some((f) => includes(f.text, query)))
         return say("没有找到对应原文。请使用经历中的关键词");
-      const facts = [...j.facts]
-        .sort((a, b) => +includes(b.text, query) - +includes(a.text, query))
+      // Promote independent snippets only. Keep employer headings with their duties.
+      const snippets = j.facts
+        .filter((f) => f.group === "相关经历")
+        .sort((a, b) => +includes(b.text, query) - +includes(a.text, query));
+      let cursor = 0;
+      const facts = j.facts
+        .map((f) => (f.group === "相关经历" ? snippets[cursor++] : f))
         .map((f) => (includes(f.text, query) ? { ...f, on: true } : f));
       update({ facts });
       show(1);
@@ -904,8 +994,14 @@ function Workspace({
             求职助手
           </h3>
           <p className="small">
-            已匹配 {selected.length} 条经历，推荐用「{s.name}」演示
-            {(found.length ? found.slice(0, 3) : [s.short]).join("、")}。
+            {sourceMatch
+              ? "建议从原简历第 " +
+                (sourceMatch.id + 1) +
+                " 条切入，重点展示「" +
+                angle?.name +
+                "」。"
+              : "当前按岗位要求设计「" + s.name + "」，不将作品当作既有经历。"}
+            简历已选 {selected.length} 条材料。
           </p>
           <div className="checks">
             {[
@@ -1006,9 +1102,10 @@ function Workspace({
                   <summary>查看原始 JD</summary>
                   <p>{j.jd}</p>
                 </details>
+                <Basis j={j} change={refocus} go={() => show(1)} />
                 <div className="signals">
                   <section>
-                    <h4>经历中已提及</h4>
+                    <h4>已选原文中提及</h4>
                     {found
                       .filter((t) => !missing.includes(t))
                       .map((t) => (
@@ -1044,6 +1141,7 @@ function Workspace({
                 </div>
                 {(more ? kinds : j.menu).map((k, i) => {
                   const Icon = icons[k];
+                  const ref = k === j.kind ? sourceMatch : options(j, k)[0];
                   return (
                     <button
                       key={k}
@@ -1064,6 +1162,14 @@ function Workspace({
                           {k === j.kind && <small>已选择</small>}
                         </h4>
                         <p>{specs[k].pitch}</p>
+                        <span className="optionBasis">
+                          {ref
+                            ? "原文第 " +
+                              (ref.id + 1) +
+                              " 条 · " +
+                              angles[ref.angle].name
+                            : "独立练习"}
+                        </span>
                       </div>
                       <ArrowUpRight size={17} />
                     </button>
@@ -1146,12 +1252,9 @@ function Workspace({
                   <button
                     className="textBtn"
                     onClick={() =>
-                      update({
-                        facts: j.facts.map((f) => ({
-                          ...f,
-                          on: !selected.length,
-                        })),
-                      })
+                      setFacts(
+                        j.facts.map((f) => ({ ...f, on: !selected.length })),
+                      )
                     }
                   >
                     {selected.length ? "取消全选" : "全部选中"}
@@ -1178,6 +1281,9 @@ function Workspace({
                               <option key={g}>{g}</option>
                             ))}
                           </select>
+                          {sourceMatch?.id === f.id && (
+                            <small className="sourceBadge">作品依据</small>
+                          )}
                           {llm && (
                             <button
                               onClick={() => rewrite(i)}
@@ -1295,6 +1401,15 @@ function Workspace({
                     <RefreshCw size={14} />
                   </button>
                 </div>
+                <div className="refNote">
+                  <div>
+                    <strong>{label(j)}</strong>
+                    {sourceMatch
+                      ? connection(j.kind, sourceMatch.angle)
+                      : "本次作品单独演示，不引用既有项目。"}
+                  </div>
+                  <button onClick={() => show(0)}>选择依据</button>
+                </div>
                 <div className="editor">
                   <input
                     aria-label="作品标题"
@@ -1321,7 +1436,7 @@ function Workspace({
                 </div>
                 <Demo
                   s={previewOf(j)}
-                  key={j.kind}
+                  key={j.kind + ":" + j.basisId}
                   onDone={() => update({ verified: true })}
                 />
                 <div className="contrib">
@@ -1385,11 +1500,21 @@ function Workspace({
                 <div className="minihead">INTERVIEW　/　04</div>
                 <h2>把设计决定讲清楚</h2>
                 <p>{s.pitch}</p>
+                {sourceMatch && (
+                  <div className="interviewSource">
+                    <small>复盘原文 · 仅自己可见</small>
+                    <p>{sourceMatch.raw}</p>
+                    <p>{angle?.task} 面试时请区分参与过的工作和这次模拟。</p>
+                  </div>
+                )}
                 <div className="simcard">
                   <small>演示提纲</small>
                   <p>{s.steps.join(" → ")}</p>
                   <small>取舍提示</small>
-                  <p>{s.trade}</p>
+                  <p>
+                    {s.trade}
+                    {angle?.trade}
+                  </p>
                 </div>
                 {questions(j).map((question, i) => (
                   <div className="quiz" key={i}>
@@ -1439,7 +1564,7 @@ function Workspace({
           <div className="modal">
             <h3>切换项目方向？</h3>
             <p>
-              原来的体验记录、本人贡献和练习回答将清空，简历中的关联也会移除。
+              原来的自定义标题、体验记录、本人贡献、助手对话和练习回答将清空，简历中的作品关联也会移除。
             </p>
             <div className="actions end">
               <button onClick={() => Confirm(null)}>取消</button>
@@ -1453,4 +1578,6 @@ function Workspace({
     </main>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  location.hash === "#compare" ? <Compare /> : <App />,
+);

@@ -2,13 +2,14 @@
   "name": "offerlab",
   "private": true,
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "build": "node build.mjs",
     "start": "node server.mjs",
-    "test": "node tests/accept.mjs",
+    "test": "node tests/accept.mjs && node tests/experience.mjs",
     "check": "tsc --noEmit",
-    "model": "node native/install-model.mjs"
+    "model": "node native/install-model.mjs",
+    "test:experience": "node tests/experience.mjs"
   },
   "dependencies": {
     "@types/react": "^19.3.4",
