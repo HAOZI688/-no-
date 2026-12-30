@@ -25,6 +25,7 @@ export type Revision = {
   engine: "local" | "model" | "editor";
   app: AppSource;
   plan?: Plan;
+  usage?: { input: number; output: number };
   parentId?: string;
   notes?: {
     verified: boolean;

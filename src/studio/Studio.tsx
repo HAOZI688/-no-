@@ -175,17 +175,19 @@ export function Studio({
     [panel, select] = useState(0),
     [busy, wait] = useState(false),
     [tried, interact] = useState(false);
-  const [localOnly, manual] = useState(false),
+  const [mode, setMode] = useState("model"),
     [history, toggle] = useState(false);
   const version = draft || live,
     app = version.app;
-  const model = remote && !localOnly;
+  const model = remote && mode !== "local";
+  const taskOnly = model && mode === "task";
   const sourceList = eligible(j);
   const currentSource = source(j, version);
   const jobRef = useRef(j);
   jobRef.current = j;
   const convo = useRef<HTMLDivElement>(null);
   const dirty = useRef(false);
+  const loadProject = useRef<HTMLInputElement>(null);
   function leaveEditor() {
     if (dirty.current && !window.confirm("放弃尚未运行的源码修改？"))
       return false;
@@ -301,11 +303,12 @@ export function Studio({
     say("");
     try {
       if (model) {
-        const { answer } = await generate({
+        const { answer, usage } = await generate({
           purpose: "studio",
-          prompt: modelPrompt(j, live, q),
-          jd: j.jd,
-          scenario: j.role,
+          taskOnly,
+          prompt: modelPrompt(j, live, q, taskOnly),
+          jd: taskOnly ? "" : j.jd,
+          scenario: taskOnly ? "" : j.role,
         });
         if (
           jobRef.current.studio?.versions[jobRef.current.studio.at].id !==
@@ -316,8 +319,9 @@ export function Studio({
           id: crypto.randomUUID(),
           engine: "model",
           sourceId: live.sourceId,
-          command: q,
+          command: taskOnly ? "仅发需求 · " + q : q,
           app: readModel(j, answer),
+          usage,
         });
       } else {
         if (!live.plan)
@@ -486,20 +490,39 @@ export function Studio({
                     V{number(v)} · {engineName[v.engine]}
                   </b>
                   <p>{revisionNotes(v)}</p>
+                  {v.usage && (
+                    <small>
+                      输入 {v.usage.input} · 输出 {v.usage.output} tokens
+                    </small>
+                  )}
                 </div>
               </div>
             ))}
-            {busy && <p className="stReply">正在准备项目代码…</p>}
+            {busy && (
+              <p className="stReply">
+                正在准备项目代码，长输出最多等待 8 分钟。请勿重复提交。
+              </p>
+            )}
             {draft && (
               <div className="stReply">
                 <b>草稿已生成</b>
+                {draft.usage && (
+                  <small>
+                    输入 {draft.usage.input} · 输出 {draft.usage.output} tokens
+                  </small>
+                )}
                 <p>{draft.command}。请先操作预览，再采纳新版本。</p>
               </div>
             )}
           </div>
           <div className="stPrompt">
             {message && <p role="status">{message}</p>}
-            {!draft && !busy && (model || live.plan) && (
+            {taskOnly && !draft && !busy && (
+              <p>
+                从零生成。只附上本次需求和通用代码要求，原有版本保留在本机。
+              </p>
+            )}
+            {!taskOnly && !draft && !busy && (model || live.plan) && (
               <div className="stIdeas">
                 {suggestions
                   .filter(
@@ -530,11 +553,13 @@ export function Studio({
               value={prompt}
               maxLength={1800}
               placeholder={
-                model
-                  ? "描述你希望模型新增或修改的功能…"
-                  : live.plan
-                    ? "例如，新增补货页，字段为货号、数量、仓库"
-                    : "自定义代码请接入模型或在「代码」中修改。"
+                taskOnly
+                  ? "简述用户、任务和验收条件。请去掉个人或内部信息。"
+                  : model
+                    ? "描述你希望模型新增或修改的功能…"
+                    : live.plan
+                      ? "例如，新增补货页，字段为货号、数量、仓库"
+                      : "自定义代码请接入模型或在「代码」中修改。"
               }
               onChange={(e) => type(e.target.value)}
               onKeyDown={(e) => {
@@ -548,11 +573,12 @@ export function Studio({
               {remote ? (
                 <select
                   aria-label="创作模式"
-                  value={model ? "model" : "local"}
+                  value={mode}
                   disabled={locked}
-                  onChange={(e) => manual(e.target.value === "local")}
+                  onChange={(e) => setMode(e.target.value)}
                 >
-                  <option value="model">第三方模型</option>
+                  <option value="model">第三方模型 · 继续修改</option>
+                  <option value="task">第三方模型 · 仅发需求</option>
                   <option value="local">本机规则</option>
                 </select>
               ) : (
@@ -670,11 +696,53 @@ export function Studio({
               loaded={respond}
             />
           </div>
+          <input
+            hidden
+            type="file"
+            aria-label="选择项目 JSON"
+            accept=".json"
+            ref={loadProject}
+            onChange={async (e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (locked || !file) return;
+              wait(true);
+              say("");
+              try {
+                if (file.size > 160000)
+                  throw Error("项目 JSON 过大，请精简内容。");
+                const app = readModel(j, await file.text());
+                if (
+                  jobRef.current.studio?.versions[jobRef.current.studio.at]
+                    .id !== live.id
+                )
+                  return;
+                stage({
+                  id: crypto.randomUUID(),
+                  engine: "editor",
+                  command: "导入项目 JSON · " + app.title,
+                  app,
+                  sourceId: live.sourceId,
+                });
+              } catch (error) {
+                say((error as Error).message);
+              } finally {
+                wait(false);
+              }
+            }}
+          />
           <div className="stBottom">
             <span>
               <ShieldCheck size={14} />
               隔离预览 · 模拟数据
             </span>
+            <button
+              title="导入完整的作品 JSON，预览后再采纳"
+              disabled={locked}
+              onClick={() => loadProject.current?.click()}
+            >
+              导入 JSON
+            </button>
             <button onClick={() => toggle(!history)}>
               <History size={15} />
               版本记录 ({versions.length})

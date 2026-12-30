@@ -23,7 +23,19 @@ export async function readFile(file: File) {
     if (!xml) throw Error("无法读取此 Word 文件");
     const doc = new DOMParser().parseFromString(xml, "application/xml");
     s = Array.from(doc.getElementsByTagName("w:p"))
-      .map((p) => p.textContent)
+      .map((p) =>
+        Array.from(p.querySelectorAll("*"))
+          .map((el) =>
+            el.localName === "tab"
+              ? "  "
+              : el.localName === "br"
+                ? "\n"
+                : el.localName === "t"
+                  ? el.textContent || ""
+                  : "",
+          )
+          .join(""),
+      )
       .join("\n");
   } else if (["md", "txt"].includes(ext || "")) s = await file.text();
   else if (ext === "pdf" || file.type.startsWith("image/"))

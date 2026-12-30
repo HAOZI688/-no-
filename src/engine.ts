@@ -188,6 +188,8 @@ export function groupLines(lines: string[]) {
     项目实践: "项目经历",
     项目作品: "项目经历",
     教育经历: "教育背景",
+    教育背景与荣誉: "教育背景",
+    教育及荣誉: "教育背景",
     学历: "教育背景",
     专业能力: "专业技能",
     技能: "专业技能",
@@ -209,6 +211,19 @@ export function groupLines(lines: string[]) {
       group = section;
       return { group, heading: true };
     }
+    // Many single-page CVs start directly with an employer, role and a date range.
+    // Keep that role and its following project descriptions together.
+    if (
+      group === "相关经历" &&
+      raw.length <= 110 &&
+      /公司|经理|工程师|设计师|运营|研究员|负责人|总监|实习生|开发人员|顾问|专员/.test(
+        raw,
+      ) &&
+      /(?:19|20)\d{2}[.年/-]\d{1,2}月?\s*(?:至|到|[–—~～-])\s*(?:今|现在|当前|(?:19|20)\d{2})/.test(
+        raw,
+      )
+    )
+      group = "工作经历";
     const category =
       /^(教育背景|教育经历|学历)[ ：:｜]|大学.+(学士|硕士|本科|博士)/.test(raw)
         ? "教育背景"
@@ -368,7 +383,7 @@ export function parseProfile(raw: string): Profile {
       ? ""
       : proposed;
   const contact = [
-    raw.match(/\b1[3-9]\d{9}\b/)?.[0],
+    raw.match(/(?<!\d)1[3-9]\d[- ]?\d{4}[- ]?\d{4}(?!\d)/)?.[0],
     raw.match(/[\w.+-]+@[\w.-]+\.[a-z]+/i)?.[0],
   ]
     .filter(Boolean)
@@ -376,7 +391,27 @@ export function parseProfile(raw: string): Profile {
   return {
     name,
     contact,
-    raw: lines.filter((x) => x !== name && x !== contact).join("\n"),
+    raw: lines
+      .filter(
+        (x, i) =>
+          x !== name &&
+          x !== contact &&
+          !(
+            i === 0 &&
+            name &&
+            x.startsWith(name) &&
+            /^(?:[\s|｜]+)(?:AI ?|高级|资深)?(?:产品经理|设计师|开发工程师|运营|研究员)$/.test(
+              x.slice(name.length),
+            )
+          ) &&
+          !(
+            i < 4 &&
+            contact &&
+            /@|1[3-9]\d[- ]?\d{4}[- ]?\d{4}/.test(x) &&
+            !/参与|主导|负责|设计|搭建/.test(x)
+          ),
+      )
+      .join("\n"),
   };
 }
 export const lineHits = (text: string, jd: string, kind: Kind) => {
@@ -465,7 +500,7 @@ export function construct(
     f.on =
       used[f.group] <= max &&
       !/^(?:电话|手机|邮箱|姓名|简历|个人简历|求职意向)[：:\s]/.test(f.text) &&
-      !/@|1[3-9]\d{9}/.test(f.text);
+      !/@|1[3-9]\d[- ]?\d{4}[- ]?\d{4}/.test(f.text);
   });
   return {
     project,

@@ -48,6 +48,9 @@ function page(name: string, columns: string[], entity: string): Sheet {
 }
 function baseEntity(j: Job) {
   const jd = j.jd;
+  if (/短剧|分镜|视频创作|影视制作/.test(jd)) return "分镜";
+  if (/人工确认|转人工|交接耗时|人工接管/.test(jd)) return "协作任务";
+  if (/开放平台|开发者平台/.test(jd)) return "接口";
   const specific = jd.match(
     /充电站|充电桩|库存|分镜|工单|门店|合同|车辆|课程|房源|票务|病房|设备|配送|采购|知识库|供应商|预约|候选人/,
   );
@@ -66,19 +69,24 @@ export function initialPlan(j: Job, sourceId: number | null): Plan {
   const project = j.project?.factId === sourceId ? j.project : undefined;
   const context =
     ref + " " + (project?.role || "") + " " + (project?.decision || "");
-  const focus = /计费|预算|对账|成本/.test(context)
-    ? "成本分析"
-    : /分镜|视频|返工/.test(context)
+  const focus =
+    entity === "分镜" && /分镜|逐镜|视频生成/.test(context)
       ? "版本复核"
-      : /权限|审批/.test(context)
-        ? "角色权限"
-        : /重试|网关|故障/.test(context)
-          ? "异常重试"
-          : /客服|工单|投诉/.test(context)
-            ? "服务跟进"
-            : /访谈|调研/.test(context)
-              ? "反馈记录"
-              : "";
+      : entity === "协作任务" && /转人工|人工接管|多轮/.test(context)
+        ? "服务跟进"
+        : /计费|预算|对账|成本/.test(context)
+          ? "成本分析"
+          : /分镜|视频|返工/.test(context)
+            ? "版本复核"
+            : /权限|审批/.test(context)
+              ? "角色权限"
+              : /重试|网关|故障/.test(context)
+                ? "异常重试"
+                : /客服|工单|投诉/.test(context)
+                  ? "服务跟进"
+                  : /访谈|调研/.test(context)
+                    ? "反馈记录"
+                    : "";
   const isOps = /运维|巡检|派单|检修/.test(j.jd);
   const cost = focus === "成本分析" || /模型成本|费用测算|计费分析/.test(j.jd);
   const pages = [
@@ -91,7 +99,10 @@ export function initialPlan(j: Job, sourceId: number | null): Plan {
   if (focus && /复核|跟进|反馈/.test(focus))
     pages.push(page(focus, [entity + "名称", "负责人", "复核日期"], entity));
   return {
-    title: entity + (isOps ? "运维中心" : "协作台"),
+    title:
+      entity === "协作任务"
+        ? "任务交接台"
+        : entity + (isOps ? "运维中心" : "协作台"),
     entity,
     pages,
     accent: "#067562",

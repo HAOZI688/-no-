@@ -56,8 +56,14 @@ const api = createServer(async (req, res) => {
   res.end(
     JSON.stringify(
       messages
-        ? { content: [{ type: "text", text: value }] }
-        : { choices: [{ message: { content: value } }] },
+        ? {
+            content: [{ type: "text", text: value }],
+            usage: { input_tokens: 105, output_tokens: 200 },
+          }
+        : {
+            choices: [{ message: { content: value } }],
+            usage: { prompt_tokens: 101, completion_tokens: 205 },
+          },
     ),
   );
 });
@@ -183,6 +189,7 @@ try {
   await download("求职包", "kit.zip");
   const zip = await JSZip.loadAsync(readFileSync(dir + "/ops.zip"));
   for (const name of [
+    "offerlab.json",
     "app.js",
     "style.css",
     "index.html",
@@ -289,6 +296,21 @@ try {
   await click("版本记录 (5)");
   await p.locator(".stVersions button").last().click();
   await stage();
+  await p.getByLabel("选择项目 JSON").setInputFiles({
+    name: "broken.json",
+    mimeType: "application/json",
+    buffer: Buffer.from("???"),
+  });
+  await see("未返回完整的项目");
+  await p
+    .getByLabel("选择项目 JSON")
+    .setInputFiles(dir + "/source/offerlab.json");
+  await p.locator(".stDraft").waitFor();
+  await stage();
+  await see("离线重建演示", frame);
+  await click("放弃草稿");
+  await stage();
+  await see("充电站运维中心", frame);
   await see("撤回简历关联");
   await click("面试");
   assert.equal(
@@ -350,6 +372,7 @@ try {
     !calls[0].includes("secret@example.invalid") &&
       calls[0].includes("共享工具的维护"),
   );
+  await see("输入 101 · 输出 205 tokens");
   await click("借用", frame);
   await see("剩余 2 件", frame);
   await click("归还", frame);
@@ -391,6 +414,26 @@ try {
   assert.ok(calls.at(-1).includes("left:4"));
   await click("借用", frame);
   await see("剩余 2 件", frame);
+  await see("输入 105 · 输出 200 tokens");
+  await p.getByLabel("创作模式").selectOption("task");
+  await prompt("只演示器材回收，联系 138-0000-0000");
+  await see("本次未自动附加岗位");
+  const preview = await p.getByLabel("待发送内容").inputValue();
+  assert.ok(preview.includes("只演示器材回收") && preview.includes("[手机]"));
+  for (const privateText of [
+    "共享工具的维护",
+    "负责社区工具",
+    "left:3",
+    "138-0000-0000",
+    "岗位片段",
+    "当前项目",
+    "主题《",
+  ])
+    assert.ok(!preview.includes(privateText));
+  await click("确认发送一次");
+  await see("与当前版本一致");
+  assert.equal(calls.at(-1), preview);
+  console.log("OK task-only request excludes source, JD and profile");
   await p.goto(firstURL);
   await p.reload();
   await stage();
@@ -449,6 +492,79 @@ try {
   assert.ok(await fits());
   console.log(
     "OK both model protocols, mobile layouts, selected experience and original job preserved",
+  );
+  await p.setViewportSize({ width: 1440, height: 940 });
+  await click("工作台");
+  await click("经历库");
+  const fixture = new JSZip();
+  const paragraphs = [
+    "杜思齐    产品经理",
+    "138-0000-0000    qa@example.invalid",
+    "松果设计公司  产品经理\t2023.05 至今",
+    "负责视频生成、短剧分镜与脚本审核，分析返工成本。",
+    "参与用户访谈。",
+    "参与资料整理。",
+    "负责客服知识检索、多轮对话和转人工策略。",
+    "设计企业网关与调用诊断工具。",
+    "教育背景与荣誉",
+    "设计比赛 · 优秀作品",
+  ];
+  fixture.file(
+    "word/document.xml",
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>' +
+      paragraphs
+        .map(
+          (t) =>
+            "<w:p><w:r><w:t>" +
+            t.replace("\t", "</w:t><w:tab/><w:t>") +
+            "</w:t></w:r></w:p>",
+        )
+        .join("") +
+      "</w:body></w:document>",
+  );
+  await p.getByLabel("上传简历文件").setInputFiles({
+    name: "sample.docx",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    buffer: await fixture.generateAsync({ type: "nodebuffer" }),
+  });
+  await p.waitForFunction(() =>
+    document
+      .querySelector('textarea[aria-label="经历原文"]')
+      .value.includes("松果设计"),
+  );
+  assert.match(
+    await p.getByLabel("联系方式", { exact: true }).inputValue(),
+    /138-0000-0000/,
+  );
+  await click("保存经历");
+  for (const [jd, expected] of [
+    ["负责短剧与视频创作流程。", "短剧分镜"],
+    ["为接待助手设计人工确认、交接耗时和成本指标。", "客服知识检索"],
+    ["改进开放平台的新企业接入体验。", "企业网关"],
+  ]) {
+    await click("工作台");
+    await fill("岗位 JD", jd);
+    await click("用 JD 创建项目");
+    await stage();
+    const job = await readOld();
+    const index = job.studio.versions[0].sourceId;
+    assert.ok(job.facts.find((f) => f.id === index).text.includes(expected));
+    assert.equal(
+      job.facts.filter((f) => f.on && f.group === "工作经历").length,
+      6,
+    );
+    assert.equal(job.facts[0].text, "松果设计公司  产品经理  2023.05 至今");
+    assert.ok(!job.profile.raw.includes("@"));
+    assert.ok(
+      !(await p
+        .locator(".stSource option")
+        .filter({ hasText: "设计比赛" })
+        .count()),
+    );
+  }
+  console.log(
+    "OK formatted contact, implicit chronology, same profile across different tasks",
   );
   assert.deepEqual(errors, []);
   console.log(

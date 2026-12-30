@@ -13,8 +13,11 @@ export type Query = {
   scenario: string;
   prompt: string;
   purpose?: "design" | "coach" | "studio";
+  taskOnly?: boolean;
 };
-export type Generate = (input: Query) => Promise<{ answer: string }>;
+export type Generate = (
+  input: Query,
+) => Promise<{ answer: string; usage?: { input: number; output: number } }>;
 const empty: Config = { protocol: "openai", base: "", model: "", key: "" };
 const target = (cfg: Config) => {
   try {
@@ -38,7 +41,7 @@ const target = (cfg: Config) => {
 function redact(text: string) {
   return text
     .replace(/[\w.%+-]+@[\w.-]+\.[A-Za-z]+/g, "[邮箱]")
-    .replace(/(?:\+?86[ -]?)?1[3-9]\d{9}/g, "[手机]")
+    .replace(/(?:\+?86[ -]?)?1[3-9]\d[- ]?\d{4}[- ]?\d{4}/g, "[手机]")
     .replace(/(?:sk-|ghp_|github_pat_)[\w-]{8,}/gi, "[密钥]");
 }
 function Settings({
@@ -201,6 +204,7 @@ export function useModels() {
     [open, toggle] = useState(false);
   const [draft, edit] = useState<string | null>(null);
   const [limit, setLimit] = useState(8000);
+  const [taskOnly, setTaskOnly] = useState(false);
   const next = useRef<((s: string | null) => void) | null>(null);
   function resolve(text: string | null) {
     const fn = next.current;
@@ -212,6 +216,7 @@ export function useModels() {
     if (!config) return request("coach", input);
     if (next.current) throw Error("请先处理正在确认的请求");
     setLimit(input.purpose === "studio" ? 40000 : 8000);
+    setTaskOnly(!!input.taskOnly);
     const preview = redact(
       [
         input.prompt,
@@ -282,7 +287,11 @@ export function useModels() {
                 {draft.length > limit
                   ? `已超过 ${limit} 字符上限，请删减后再发送。`
                   : null}
-                {limit > 8000 ? "本次包含项目源码及所选背景材料。" : null}
+                {limit > 8000 &&
+                  (taskOnly
+                    ? "本次未自动附加岗位、简历或现有源码。"
+                    : "本次包含项目源码及所选背景材料。")}
+                {limit > 8000 && "推理用量可能另计，实际费用以服务商账单为准。"}
                 以下操作可能计费。已尝试遮盖常见邮箱、手机号和密钥，请自行检查姓名、公司、内部信息。删改只影响本次请求。
               </small>
               <div className="actions end">

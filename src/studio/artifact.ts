@@ -14,7 +14,7 @@ export function eligible(j: Job) {
         f.on &&
         ["工作经历", "相关经历", "项目经历"].includes(f.group) &&
         actionsOf(lines[f.id] || "") &&
-        !/@|1[3-9]\d{9}/.test(lines[f.id]),
+        !/@|1[3-9]\d[- ]?\d{4}[- ]?\d{4}/.test(lines[f.id]),
     )
     .map((f) => ({ id: f.id, raw: lines[f.id] }));
 }
@@ -42,7 +42,7 @@ export function validate(j: Job, r: unknown): AppSource {
   };
   const text = Object.values(app).flat().join("\n");
   if (
-    /[\w.+-]+@[\w.-]+\.[a-z]+|(?:^|[^\d])1[3-9]\d{9}(?!\d)|(?:sk-|github_pat_|ghp_)[a-z0-9_-]{8,}|<script|https?:\/\//i.test(
+    /[\w.+-]+@[\w.-]+\.[a-z]+|(?:^|[^\d])1[3-9]\d[- ]?\d{4}[- ]?\d{4}(?!\d)|(?:sk-|github_pat_|ghp_)[a-z0-9_-]{8,}|<script|https?:\/\//i.test(
       text,
     )
   )
@@ -87,22 +87,33 @@ export function readModel(j: Job, answer: string) {
   }
   return validate(j, value);
 }
-export function modelPrompt(j: Job, rev: Revision, command: string) {
+export function modelPrompt(
+  j: Job,
+  rev: Revision,
+  command: string,
+  taskOnly = false,
+) {
   const ref = source(j, rev),
     p = j.project?.factId === rev.sourceId ? j.project : null;
   return [
-    "请自由编写一个可运行的中文前端交互应用，按这次需求完整改造当前项目。可以突破现有布局和功能，保留未要求删除的功能。项目源码和说明会公开，请只使用虚构内容，禁止复制个人信息、履历原文和真实业绩。",
+    taskOnly
+      ? "仅根据本次需求，从零编写一个可运行的中文前端交互应用。项目源码和说明仅用虚构业务内容，删除个人信息。"
+      : "请自由编写一个可运行的中文前端交互应用，按这次需求完整改造当前项目。可以突破现有布局和功能，保留未要求删除的功能。项目源码和说明会公开，请只使用虚构内容，禁止复制个人信息、履历原文和真实业绩。",
     "仅返回完整 JSON 对象 {title, summary, steps, check, question, js, css}。steps 为 2 到 7 条中文操作路径的字符串数组，其余值为字符串。check 为验收方式，question 为面试追问，说明须与源码一致。",
     "js 为独立 QuickJS 程序，写三个同步函数 init() 返回 JSON 状态对象，render(s) 返回 HTML 字符串，update(s, action, fields) 根据动作返回新状态对象。只能使用纯 JS。没有 DOM、网络、外部库、模块、定时器或宿主对象。不写脚本标签、图片、事件属性、链接或表单。使用 button data-action 触发动作，fields 为所有具名 input、select、textarea 当前值的字符串映射，复选框值为 1 或 0。每个画面保留可用按钮，避免拼接未转义的输入。样式放 css 字段，使用 class 和普通 CSS，不用内联样式。包含模拟数据、可见状态变化、异常处理，适配手机。JS 尽量少于 6000 字符。",
-    "当前项目\n" + JSON.stringify(rev.app),
-    "仅作背景的过往经历\n" +
-      (ref.slice(0, 350) || "无，做独立练习") +
-      (p
-        ? "\n职责 " +
-          p.role.slice(0, 200) +
-          "\n决策 " +
-          p.decision.slice(0, 200)
-        : ""),
+    ...(taskOnly
+      ? []
+      : [
+          "当前项目\n" + JSON.stringify(rev.app),
+          "仅作背景的过往经历\n" +
+            (ref.slice(0, 350) || "无，做独立练习") +
+            (p
+              ? "\n职责 " +
+                p.role.slice(0, 200) +
+                "\n决策 " +
+                p.decision.slice(0, 200)
+              : ""),
+        ]),
     "本次需求\n" + command,
   ].join("\n\n");
 }
