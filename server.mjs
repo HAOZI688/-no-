@@ -1,3 +1,4 @@
+import { provider } from "./native/provider.mjs";
 import { createServer } from "node:http";
 import { readFileSync, existsSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -115,6 +116,25 @@ const server = createServer(async (req, res) => {
       }
       const out = await runner("./build/reader", [op], bytes);
       return json(op === "semantic" ? JSON.parse(out) : { text: out });
+    }
+    if (op === "provider") {
+      // Don't forward raw upstream bodies or parse errors containing credentials.
+      let payload;
+      try {
+        payload = JSON.parse(bytes.toString());
+      } catch {
+        throw Error("第三方请求格式有误");
+      }
+      try {
+        return json(await provider(payload || {}));
+      } catch (error) {
+        res.statusCode = 400;
+        return json({
+          error: /^[\u4e00-\u9fa5]/.test(error.message)
+            ? error.message
+            : "模型服务不可用，请检查设置。",
+        });
+      }
     }
     if (op === "coach") {
       const out = await runner(

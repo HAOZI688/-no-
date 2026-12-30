@@ -1,4 +1,5 @@
 import { angles, evidence, privateGuide } from "./experience";
+import { privatePlan, flowOf, flowSteps } from "./projects";
 import JSZip from "jszip";
 import {
   type Job,
@@ -142,8 +143,9 @@ export async function exportJob(
       s.pitch +
       "\n\n## 复盘原项目\n\n" +
       privateGuide(j) +
+      privatePlan(j) +
       "\n\n## 演示顺序\n\n" +
-      s.steps.join(" → ") +
+      (flowOf(j) ? flowSteps : s.steps).join(" → ") +
       (angle ? " → " + angle.task : "") +
       "\n\n## 关键取舍\n\n" +
       s.trade +
@@ -162,6 +164,7 @@ export async function exportJob(
       j.jd +
       "\n\n## 作品与经历的关系\n\n" +
       privateGuide(j) +
+      privatePlan(j) +
       "\n\n## 入选材料与重合词\n\n" +
       j.facts
         .filter((f) => f.on)

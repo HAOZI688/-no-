@@ -34,7 +34,6 @@ import {
   specs,
   kinds,
   groups,
-  sample,
   blank,
   request,
   construct,
@@ -51,6 +50,20 @@ import {
   includes,
   lineHits,
 } from "./engine";
+import { Cable, Archive } from "lucide-react";
+import { Library, Design } from "./ProjectLibrary";
+import {
+  type Project,
+  activeProject,
+  flowOf,
+  recordOf,
+  flowSteps,
+  talkTrack,
+  isDefault,
+  fields,
+} from "./projects";
+import { useModels, type Generate } from "./Models";
+import { sample } from "./sample";
 import { Compare } from "./Compare";
 import { Basis } from "./Basis";
 import {
@@ -66,14 +79,8 @@ import {
 import { Art, Flight, Mark } from "./Art";
 import { Demo, Portfolio, icons } from "./Demo";
 import { readFile, exportJob } from "./files";
-const local = (
-  <>
-    <span className="online" />
-    本机运行
-  </>
-);
 type Page = "home" | "list" | "space";
-type Modal = "" | "profile" | "share" | "remove";
+type Modal = "projects" | "" | "profile" | "share" | "remove";
 const get = <T,>(key: string, init: T): T => {
   try {
     return JSON.parse(localStorage.getItem("ol:" + key) ?? "null") ?? init;
@@ -85,6 +92,15 @@ const tabs = ["岗位分析", "定制简历", "项目 Demo", "面试准备"];
 const defRole = "AI 产品经理";
 const accepts = ".pdf,.docx,.txt,.md,image/*";
 function App() {
+  const models = useModels();
+  const [projects, Projects] = useState<Project[]>(() => get("projects", []));
+  const [selected, select] = useState("");
+  const [seed, Seed] = useState<string>();
+  const picked = projects.find((x) => x.id === selected);
+  const library = (initial?: string) => {
+    Seed(initial);
+    Modal("projects");
+  };
   const [jobs, setJobs] = useState<Job[]>(() => get("jobs", [])),
     [profile, setProfile] = useState<Profile>(() => get("profile", blank));
   const [draft, Draft] = useState(profile),
@@ -153,14 +169,15 @@ function App() {
     try {
       localStorage.setItem("ol:jobs", JSON.stringify(jobs));
       localStorage.setItem("ol:profile", JSON.stringify(profile));
+      localStorage.setItem("ol:projects", JSON.stringify(projects));
       StorageError(false);
     } catch {
       StorageError(true);
     }
-  }, [jobs, profile]);
+  }, [jobs, profile, projects]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if (e.key === "Escape") Modal("");
+      if (e.key === "Escape" && !document.querySelector(".models")) Modal("");
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -204,6 +221,8 @@ function App() {
       area.current?.focus();
       return say("请粘贴至少 6 个字的岗位职责，或上传招聘截图");
     }
+    if (picked && !splitFacts(person.raw).includes(picked.raw))
+      person = { ...blank, raw: picked.raw };
     if (!person.raw.trim()) {
       edit(true);
       return;
@@ -214,7 +233,16 @@ function App() {
         text,
         ...splitFacts(person.raw),
       ]).catch(() => []);
-      const job = construct(person, text, jobTitle || defRole, firm, sim);
+      const job = construct(
+        person,
+        text,
+        jobTitle || defRole,
+        firm,
+        sim,
+        undefined,
+        picked,
+      );
+      select("");
       setJobs((old) => [job, ...old]);
       JD("");
       Role("");
@@ -237,7 +265,7 @@ function App() {
     JD(examples[i]);
     Role(i === 5 ? "AI 视频产品经理" : i === 1 ? "AI 平台产品经理" : defRole);
     Company("");
-    SampleOn(!profile.raw.trim());
+    SampleOn(!picked && !profile.raw.trim());
     area.current?.focus();
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -308,13 +336,20 @@ function App() {
                 ["home", "工作台", Columns2],
                 ["list", "我的求职", BriefcaseBusiness],
                 ["profile", "经历库", NotebookTabs],
+                ["projects", "项目库", Archive],
               ] as const
             ).map(([k, label, Icon]) => (
               <button
                 className={
                   page === k || (k === "list" && page === "space") ? "here" : ""
                 }
-                onClick={() => (k === "profile" ? edit() : go(k))}
+                onClick={() =>
+                  k === "profile"
+                    ? edit()
+                    : k === "projects"
+                      ? library()
+                      : go(k)
+                }
                 key={k}
               >
                 <Icon size={16} />
@@ -323,7 +358,15 @@ function App() {
             ))}
           </nav>
           <div className="righttop">
-            <span>{local}</span>
+            <button
+              className={"modelBtn" + (models.remote ? " external" : "")}
+              aria-label="模型设置"
+              title="模型设置"
+              onClick={models.open}
+            >
+              <Cable size={16} />
+              <span>{models.remote ? "第三方 API" : "模型设置"}</span>
+            </button>
             <button
               className="avatar"
               aria-label="编辑个人档案"
@@ -390,6 +433,21 @@ function App() {
               }}
               placeholder="粘贴岗位 JD，或将招聘截图拖到这里…"
             />
+            {picked && (
+              <div className="pickedProject">
+                <div>
+                  <b>项目库 · {picked.title}</b>
+                  <small>
+                    {splitFacts(p.raw).includes(picked.raw)
+                      ? "结合当前简历，优先使用这段项目经历"
+                      : "原句不在当前简历中，将只使用这个项目，其他档案不带入"}
+                  </small>
+                </div>
+                <button aria-label="取消使用项目" onClick={() => select("")}>
+                  <X size={16} />
+                </button>
+              </div>
+            )}
             {jd && (
               <div className="fields inline">
                 <input
@@ -439,7 +497,9 @@ function App() {
           </section>
           <div className="private">
             <LockKeyhole size={13} />
-            材料在本机处理，仅保存在当前浏览器
+            {models.remote
+              ? "匹配在本机进行，调用第三方 AI 前需逐次确认"
+              : "材料在本机处理，仅保存在当前浏览器"}
           </div>
           <section className="inspire">
             <div className="linehead">
@@ -536,7 +596,10 @@ function App() {
           preview={() => Modal("share")}
           task={task}
           say={say}
-          llm={llm}
+          llm={llm || models.remote}
+          generate={models.generate}
+          remote={models.remote}
+          library={library}
         />
       )}
       <input
@@ -576,6 +639,26 @@ function App() {
             >
               <X size={18} />
             </button>
+            {modal === "projects" && (
+              <Library
+                projects={projects}
+                profile={seed && current ? current.profile : profile}
+                seed={seed}
+                save={Projects}
+                generate={llm || models.remote ? models.generate : undefined}
+                choose={(asset) => {
+                  select(asset.id);
+                  SampleOn(false);
+                  if (seed && current) {
+                    JD(current.jd);
+                    Role(current.role);
+                    Company(current.company);
+                  }
+                  go("home");
+                  say("已选项目。核对 JD 后可生成新的独立方案");
+                }}
+              />
+            )}
             {modal === "profile" && (
               <>
                 <h2>我的经历库</h2>
@@ -700,6 +783,7 @@ function App() {
           </section>
         </div>
       )}
+      {models.dialogs}
       {busy && (
         <div className="screen loader">
           <div>
@@ -727,6 +811,9 @@ type Props = {
   task: (s: string, fn: () => Promise<void>) => void;
   say: (s: string) => void;
   llm: boolean;
+  generate: Generate;
+  remote: boolean;
+  library: (s?: string) => void;
 };
 
 function Workspace({
@@ -740,6 +827,9 @@ function Workspace({
   task,
   say,
   llm,
+  generate,
+  remote,
+  library,
 }: Props) {
   const [proposal, Proposal] = useState<{ id: number; text: string } | null>(
       null,
@@ -748,6 +838,8 @@ function Workspace({
     [more, More] = useState(false),
     [confirm, Confirm] = useState<Kind | null>(null);
   const sourceMatch = evidence(j);
+  const asset = activeProject(j),
+    flow = flowOf(j);
   const angle = sourceMatch ? angles[sourceMatch.angle] : null;
   const originLines = splitFacts(j.profile.raw);
   const selectedOriginal = j.facts
@@ -766,8 +858,10 @@ function Workspace({
     j.answered.some(Boolean) ||
     !!j.q ||
     !!j.notes.length ||
-    !!j.theme;
+    !!j.theme ||
+    !!j.design;
   const resetWork = {
+    design: undefined,
     verified: false,
     confirmed: false,
     contribution: "",
@@ -781,7 +875,7 @@ function Workspace({
     if (
       hasProgress &&
       !window.confirm(
-        "更换作品依据将清空本岗位已有的自定义标题、体验记录、作品关联、助手对话和面试回答。继续吗？",
+        "更换作品依据将清空本岗位已有的定制方案、自定义标题、体验记录、作品关联、助手对话和面试回答。继续吗？",
       )
     )
       return;
@@ -799,7 +893,7 @@ function Workspace({
       changed &&
       hasProgress &&
       !window.confirm(
-        "这条经历正用于当前作品。移除后将切换为独立练习，并清空已有的自定义标题、作品关联、体验记录、助手对话和练习回答。继续吗？",
+        "这条经历正用于当前作品。移除后将切换为独立练习，并清空已有的定制方案、自定义标题、作品关联、体验记录、助手对话和练习回答。继续吗？",
       )
     )
       return;
@@ -834,6 +928,7 @@ function Workspace({
     update({
       kind: k,
       basisId: options(j, k)[0]?.id ?? null,
+      design: undefined,
       notes: [],
       theme: "",
       contribution: "",
@@ -850,9 +945,9 @@ function Workspace({
     setFacts(j.facts.map((f, n) => (i === n ? { ...f, ...delta } : f)));
   }
   function rewrite(i: number) {
-    task("本地模型正在生成改写建议", async () => {
+    task("正在生成改写建议", async () => {
       const f = j.facts[i];
-      const { answer } = await request("coach", {
+      const { answer } = await generate({
         jd: j.jd,
         scenario: "简历措辞",
         prompt:
@@ -871,8 +966,8 @@ function Workspace({
   }
   function ask(prompt: string, quiz = false) {
     if (!llm) return say("本机未安装问答模型，仍可使用固定面试提纲");
-    task("本机模型正在思考", async () => {
-      const { answer } = await request("coach", {
+    task("正在准备模型回答", async () => {
+      const { answer } = await generate({
         jd: j.jd,
         scenario: titleOf(j),
         prompt: sourceMatch
@@ -881,7 +976,10 @@ function Workspace({
             sourceMatch.terms.join("、") +
             "”的经验和新练习“" +
             angle?.name +
-            "”对比。不得假定做过模拟项目。"
+            "”对比。不得假定做过模拟项目。" +
+            (asset && flow
+              ? "新方案要解决「" + flow.risk + "」，请追问取舍。"
+              : "")
           : prompt,
       });
       if (!answer) throw Error("模型未返回有效回答");
@@ -1030,7 +1128,11 @@ function Workspace({
           </div>
           <div className="ask">
             <p className="small">
-              {llm ? "本地 Qwen · 建议需自行核实" : "本机编辑指令"}
+              {remote
+                ? "第三方 API · 发送前将先确认"
+                : llm
+                  ? "本地 Qwen · 建议需自行核实"
+                  : "本机编辑指令"}
             </p>
             <div className="choices">
               {[
@@ -1103,6 +1205,53 @@ function Workspace({
                   <p>{j.jd}</p>
                 </details>
                 <Basis j={j} change={refocus} go={() => show(1)} />
+                {asset ? (
+                  <details className="projectDetail">
+                    <summary>项目复盘 · {asset.title}　仅本人可见</summary>
+                    <p>{recordOf(asset)}</p>
+                  </details>
+                ) : (
+                  <div className="assetsLink">
+                    {j.project && (
+                      <p>
+                        当前依据未关联所选项目。可调整已选条目或选择其他作品方向。
+                      </p>
+                    )}
+                    <button
+                      className="textBtn"
+                      onClick={() => library(sourceMatch?.raw)}
+                    >
+                      <Archive size={15} />
+                      {sourceMatch
+                        ? "复盘这段经历，存入项目库"
+                        : "从项目库选择经历"}
+                    </button>
+                  </div>
+                )}
+                {asset && (
+                  <Design
+                    key={j.kind + ":" + j.basisId}
+                    job={j}
+                    generate={remote ? generate : undefined}
+                    apply={(d) => {
+                      if (flow && fields.every((k) => flow[k] === d[k]))
+                        return true;
+                      if (
+                        hasProgress &&
+                        !window.confirm(
+                          "采纳后将清空上一方案的体验记录、作品标题、本人贡献、助手对话和面试回答，是否继续？",
+                        )
+                      )
+                        return false;
+                      update({
+                        ...resetWork,
+                        design: isDefault(j, d) ? undefined : d,
+                      });
+                      say("已更新工作流程与面试材料");
+                      return true;
+                    }}
+                  />
+                )}
                 <div className="signals">
                   <section>
                     <h4>已选原文中提及</h4>
@@ -1323,7 +1472,7 @@ function Workspace({
                                   <small>
                                     {risk
                                       ? "发现新增数字或职责表述，请保留原文或手动核实。"
-                                      : "建议由本机模型生成，请对照事实再采纳。"}
+                                      : "建议由模型生成，请对照事实再采纳。"}
                                   </small>
                                   <div className="actions">
                                     <button
@@ -1427,7 +1576,7 @@ function Workspace({
                   />
                 </div>
                 <div className="steps">
-                  {s.steps.map((step, i) => (
+                  {(flow ? flowSteps : s.steps).map((step, i) => (
                     <span key={i}>
                       <b>{i + 1}</b>
                       {step}
@@ -1508,8 +1657,16 @@ function Workspace({
                   </div>
                 )}
                 <div className="simcard">
+                  {asset && flow && (
+                    <>
+                      <small>原项目复盘 · 仅本人可见</small>
+                      <p className="recordLines">{recordOf(asset)}</p>
+                      <small>面试讲解参考稿 · 请按事实核对</small>
+                      <p>{talkTrack(asset, flow)}</p>
+                    </>
+                  )}
                   <small>演示提纲</small>
-                  <p>{s.steps.join(" → ")}</p>
+                  <p>{(flow ? flowSteps : s.steps).join(" → ")}</p>
                   <small>取舍提示</small>
                   <p>
                     {s.trade}
@@ -1564,7 +1721,7 @@ function Workspace({
           <div className="modal">
             <h3>切换项目方向？</h3>
             <p>
-              原来的自定义标题、体验记录、本人贡献、助手对话和练习回答将清空，简历中的作品关联也会移除。
+              原来的定制方案、自定义标题、体验记录、本人贡献、助手对话和练习回答将清空，简历中的作品关联也会移除。
             </p>
             <div className="actions end">
               <button onClick={() => Confirm(null)}>取消</button>

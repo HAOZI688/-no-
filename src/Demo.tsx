@@ -1,3 +1,4 @@
+import { Workflow } from "./Workflow";
 import { Experiment } from "./Experiment";
 import { angles } from "./experience";
 import React, { useState } from "react";
@@ -12,7 +13,7 @@ import {
   BadgeCheck,
   ChartNoAxesCombined,
   Clapperboard,
-  Workflow,
+  Workflow as WorkflowIcon,
   Layers3,
   ShieldCheck,
   LockKeyhole,
@@ -25,7 +26,7 @@ export const icons = {
   handoff: Headset,
   budget: ChartNoAxesCombined,
   film: Clapperboard,
-  agent: Workflow,
+  agent: WorkflowIcon,
   general: Layers3,
 };
 function Range({
@@ -483,15 +484,19 @@ function Lab({ s, done }: { s: Preview; done: () => void }) {
       <div className="duo">
         <div>
           <h4>业务任务</h4>
-          <p>汇总本周高优先级工单，将处理摘要发送给项目组。</p>
+          <p>
+            {s.flow
+              ? "模拟对外发送「" + s.flow.output + "」，先交由负责人审批。"
+              : "汇总本周高优先级工单，将处理摘要发送给项目组。"}
+          </p>
           <button
             disabled={step === 1}
             className="control"
             onClick={() => {
               S(1);
               L([
-                "读取示例工单 · 3 条",
-                "生成摘要 · 1 条待处理",
+                s.flow ? "读取 · " + s.flow.input : "读取示例工单 · 3 条",
+                s.flow ? "准备 · " + s.flow.output : "生成摘要 · 1 条待处理",
                 "调用发送工具 · 等待授权",
               ]);
             }}
@@ -591,11 +596,23 @@ export function Demo({ s, onDone }: { s: Preview; onDone?: () => void }) {
           重置
         </button>
       </div>
+      {s.flow && (
+        <Workflow
+          key={"wf-" + reset}
+          flow={s.flow}
+          story={s.storyboard}
+          done={() => {
+            pass(true);
+            onDone?.();
+          }}
+        />
+      )}
       <div className="simbody">
         <Lab
           s={s}
           key={reset}
           done={() => {
+            if (s.flow) return;
             pass(true);
             onDone?.();
           }}
@@ -610,7 +627,9 @@ export function Demo({ s, onDone }: { s: Preview; onDone?: () => void }) {
         ) : (
           <>
             <ShieldCheck size={15} />
-            仅在当前页面模拟，重置可恢复初始状态
+            {s.flow
+              ? "完成项目流程的复核与交付后即为已体验"
+              : "仅在当前页面模拟，重置可恢复初始状态"}
           </>
         )}
       </footer>
@@ -641,7 +660,7 @@ export function Portfolio({ s }: { s: Preview }) {
       <div className="fgrid">
         <div>
           <small>01　要验证的问题</small>
-          <h3>{x.why}</h3>
+          <h3>{s.flow?.problem || x.why}</h3>
         </div>
         <div>
           <small>02　设计取舍</small>
@@ -653,7 +672,9 @@ export function Portfolio({ s }: { s: Preview }) {
         <div>
           <small>03　体验路径</small>
           <p>
-            {x.steps.join(" → ")}
+            {s.flow
+              ? "运行项目流程 → 退回重做 → 复核交付"
+              : x.steps.join(" → ")}
             {s.angle ? " → " + angles[s.angle].task : ""}
           </p>
         </div>

@@ -8,6 +8,7 @@ import {
   personalizeMenu,
   type Angle,
 } from "./experience";
+import { activeProject, flowOf, type Project, type Flow } from "./projects";
 export const examples = [
   "负责企业知识库问答，设计 RAG 检索评测、引用定位和无答案拒答策略。",
   "负责多模型 API 网关，设计模型路由、超时降级和单次调用成本对比。",
@@ -22,25 +23,6 @@ export type Profile = {
   contact: string;
   raw: string;
   sample?: boolean;
-};
-export const sample: Profile = {
-  name: "林知夏",
-  contact: "上海 · lin@example.com",
-  sample: true,
-  raw: [
-    "企业知识库 ｜ 梳理员工搜索需求，整理问答样本，参与检索评测和引用定位的交互设计。",
-    "模型网关 ｜ 访谈平台开发者，绘制 API 路由、异常重试和超时提示原型。",
-    "客户服务 ｜ 参与客服工单质检流程设计，梳理违规规则、人工复核与申诉节点。",
-    "客服机器人 ｜ 设计自助问答失败后的转人工流程，整理上下文移交清单。",
-    "商业化分析 ｜ 维护多模型计费对比表，整理供应商报价及月度预算预警需求。",
-    "视频创作 ｜ 参与剧本、分镜和角色资产管理的可用性测试，归纳剪辑师反馈。",
-    "智能体工具 ｜ 绘制工具权限和人工审批流程，整理任务异常案例。",
-    "产品工具 ｜ 使用 Figma、SQL 和 Python 进行原型设计与数据分析。",
-    "教育背景 ｜ 示例大学 · 信息管理与信息系统 · 本科",
-    "工作经历",
-    "2023.07 — 2026.06　示例科技 · 产品经理（虚构示例）",
-    "面向企业软件使用者开展需求访谈，维护产品路线图，参与版本验收与上线复盘。",
-  ].join("\n"),
 };
 export const blank: Profile = { name: "", contact: "", raw: "" };
 export const specs = {
@@ -245,6 +227,8 @@ export type Fact = {
   sim: number;
 };
 export type Job = {
+  project?: Project & { factId: number };
+  design?: Flow;
   // undefined identifies V1 snapshots. null is an explicit exercise without a CV source.
   basisId?: number | null;
 
@@ -293,6 +277,8 @@ export function limits(jd: string): Limits {
   };
 }
 export type Preview = {
+  flow?: Flow;
+  storyboard?: boolean;
   angle?: Angle;
 
   parameters?: Limits;
@@ -353,6 +339,7 @@ export function titleOf(j: Job) {
   const e = evidence(j);
   return (
     j.theme.trim() ||
+    flowOf(j)?.title ||
     specs[j.kind].name + (e ? " · " + angles[e.angle].name : "")
   );
 }
@@ -411,6 +398,7 @@ export function construct(
   company: string,
   sim: number[] = [],
   choice?: Kind,
+  asset?: Project,
 ): Job {
   const defaults = menuFor(jd);
   const lines = splitFacts(profile.raw),
@@ -425,7 +413,10 @@ export function construct(
       on: false,
     }))
     .filter((f) => !metadata[f.id].heading);
-  const scope = { facts, profile, jd };
+  const project = asset
+    ? { ...asset, factId: lines.indexOf(asset.raw) }
+    : undefined;
+  const scope = { facts, profile, jd, project };
   const menu = personalizeMenu(scope, defaults, choose(jd), true);
   const kind = choice || menu[0];
   const primary = options(scope, kind, true)[0];
@@ -472,7 +463,10 @@ export function construct(
       !/@|1[3-9]\d{9}/.test(f.text);
   });
   return {
-    basisId: options(scope, kind)[0]?.id ?? null,
+    project,
+    basisId: project
+      ? (options(scope, kind).find((e) => e.id === project.factId)?.id ?? null)
+      : (options(scope, kind)[0]?.id ?? null),
     parameters: limits(jd),
     id: crypto.randomUUID(),
     created: Date.now(),
@@ -522,6 +516,12 @@ export function tasksOf(j: Job) {
 export function previewOf(j: Job): Preview {
   const e = evidence(j);
   return {
+    flow: flowOf(j),
+    storyboard:
+      !!activeProject(j) &&
+      j.kind === "agent" &&
+      e?.angle === "content" &&
+      !j.design,
     angle: e?.angle,
     parameters:
       j.kind === "routing" || j.kind === "budget" ? j.parameters : undefined,
@@ -529,7 +529,9 @@ export function previewOf(j: Job): Preview {
     role: j.role,
     kind: j.kind,
     title: titleOf(j),
-    summary: specs[j.kind].pitch + (e ? connection(j.kind, e.angle) : ""),
+    summary:
+      specs[j.kind].pitch +
+      (j.design?.problem || (e ? connection(j.kind, e.angle) : "")),
     contribution: hasClaim(j) ? j.contribution : "",
     accent: j.accent,
     verified: j.verified,
@@ -539,6 +541,29 @@ export function previewOf(j: Job): Preview {
 export const questions = (j: Job) => {
   const e = evidence(j),
     story = e ? angles[e.angle] : null;
+  const p = activeProject(j),
+    flow = flowOf(j);
+  if (p && flow)
+    return [
+      "你在「" +
+        p.title +
+        "」中亲自做了哪些事？" +
+        (p.decision
+          ? "为什么做出这个判断？请结合「" +
+            p.decision.slice(0, 80) +
+            "」来讲。"
+          : "当时有哪些可选方案？"),
+      "现场演示「" + flow.risk + "」。如何处理异常，为什么不能直接交付？",
+      "新方案的验收方式是「" +
+        flow.measure +
+        "」。" +
+        (p.result
+          ? "你原项目的证据「" +
+            p.result.slice(0, 80) +
+            "」能证明什么，哪些仍需重新验证？"
+          : "原项目尚未补充效果依据，怎样补充验证？"),
+      ...(j.q ? [j.q] : []),
+    ];
   if (j.basisId === undefined)
     return [
       specs[j.kind].why,
@@ -565,7 +590,8 @@ export const questions = (j: Job) => {
 };
 export function resume(j: Job) {
   const selected = j.facts.filter((f) => f.on);
-  const e = evidence(j);
+  const e = evidence(j),
+    flow = flowOf(j);
   const sections: { title: string; lines: string[] }[] = [];
   for (const title of groups) {
     const lines = selected
@@ -578,11 +604,16 @@ export function resume(j: Job) {
       title: "个人作品 · " + titleOf(j),
       lines: [
         j.contribution.trim(),
-        "在交互原型中演示" +
-          specs[j.kind].proof +
-          (e ? "，并可" + angles[e.angle].task : "。") +
-          (j.basisId === undefined ? "" : label(j) + "，") +
-          "使用模拟数据，AI 辅助制作。",
+        flow
+          ? label(j) +
+            "，使用模拟数据，AI 辅助制作。演示异常复核与恢复，验收方式为「" +
+            flow.measure +
+            "」。"
+          : "在交互原型中演示" +
+            specs[j.kind].proof +
+            (e ? "，并可" + angles[e.angle].task : "。") +
+            (j.basisId === undefined ? "" : label(j) + "，") +
+            "使用模拟数据，AI 辅助制作。",
       ],
     });
   return {

@@ -133,7 +133,7 @@ export type Evidence = {
   direct: boolean;
   score: number;
 };
-type Source = Pick<Job, "facts" | "jd" | "profile">;
+type Source = Pick<Job, "facts" | "jd" | "profile" | "project">;
 export function options(job: Source, k: Kind, includeHidden = false) {
   const source = job.profile.raw
     .split(/\n+/)
@@ -157,7 +157,10 @@ export function options(job: Source, k: Kind, includeHidden = false) {
       raw === job.jd.trim()
     )
       continue;
-    const text = actionsOf(raw);
+    const attached = job.project?.factId === f.id ? job.project : undefined;
+    const text = actionsOf(
+      attached ? [raw, attached.role, attached.decision].join("\n") : raw,
+    );
     if (!text) continue;
     const direct = core[k].test(text) && core[k].test(jd);
     const picks = order[k]
@@ -185,7 +188,11 @@ export function options(job: Source, k: Kind, includeHidden = false) {
       angle: best.angle,
       terms: best.hits.slice(0, 4),
       direct,
-      score: (direct ? 30 : 0) + best.weight + Math.max(0, f.sim) * 2,
+      score:
+        (attached ? 60 : 0) +
+        (direct ? 30 : 0) +
+        best.weight +
+        Math.max(0, f.sim) * 2,
     });
   }
   return candidates.sort((a, b) => b.score - a.score || a.id - b.id);
