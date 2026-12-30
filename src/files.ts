@@ -1,0 +1,172 @@
+import JSZip from "jszip";
+import {
+  type Job,
+  request,
+  previewOf,
+  resume,
+  specs,
+  questions,
+  titleOf,
+} from "./engine";
+export async function readFile(file: File) {
+  if (file.size > 12 * 1024 * 1024) throw Error("请选择 12 MB 以内的文件");
+  const ext = file.name.toLowerCase().split(".").pop();
+  let s = "";
+  if (ext === "docx") {
+    const zip = await JSZip.loadAsync(file);
+    const xml = await zip.file("word/document.xml")?.async("string");
+    if (!xml) throw Error("无法读取此 Word 文件");
+    const doc = new DOMParser().parseFromString(xml, "application/xml");
+    s = Array.from(doc.getElementsByTagName("w:p"))
+      .map((p) => p.textContent)
+      .join("\n");
+  } else if (["md", "txt"].includes(ext || "")) s = await file.text();
+  else if (ext === "pdf" || file.type.startsWith("image/"))
+    s = (await request(ext === "pdf" ? "pdf" : "ocr", file)).text;
+  else throw Error("支持 PDF、Word (.docx)、文本、Markdown 或图片");
+  if (s.trim().length < 4)
+    throw Error("未提取到文字，请粘贴文本或换一张清晰截图");
+  return s.trim().replace(/\u0000/g, "");
+}
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+async function word(job: Job) {
+  const z = new JSZip(),
+    r = resume(job);
+  const ns = "http://schemas.openxmlformats.org/";
+  z.file(
+    "[Content_Types].xml",
+    '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="' +
+      ns +
+      'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+  );
+  z.file(
+    "_rels/.rels",
+    '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="' +
+      ns +
+      'package/2006/relationships"><Relationship Id="rId1" Type="' +
+      ns +
+      'officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+  );
+  const p = (s: string, pt = 22, bold = false) =>
+    '<w:p><w:pPr><w:spacing w:before="' +
+    (bold ? 220 : 80) +
+    '" w:after="90" w:line="350"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:eastAsia="PingFang SC"/><w:sz w:val="' +
+    pt +
+    '"/>' +
+    (bold ? "<w:b/>" : "") +
+    '</w:rPr><w:t xml:space="preserve">' +
+    esc(s) +
+    "</w:t></w:r></w:p>";
+  z.file(
+    "word/document.xml",
+    '<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="' +
+      ns +
+      'wordprocessingml/2006/main"><w:body>' +
+      p(r.name, 42, true) +
+      p(r.subtitle) +
+      r.sections
+        .map(
+          (sec) => p(sec.title, 26, true) + sec.lines.map((l) => p(l)).join(""),
+        )
+        .join("") +
+      '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="950" w:left="1000" w:right="1000" w:bottom="950"/></w:sectPr></w:body></w:document>',
+  );
+  return z.generateAsync({
+    type: "blob",
+    mimeType:
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    compression: "DEFLATE",
+  });
+}
+export async function html(job: Job) {
+  const [js, css] = await Promise.all(
+    ["/share.js", "/style.css"].map((x) =>
+      fetch(x).then((r) => {
+        if (!r.ok) throw Error("资源读取失败");
+        return r.text();
+      }),
+    ),
+  );
+  return (
+    '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'unsafe-inline\'; img-src data:"><title>' +
+    esc(titleOf(job)) +
+    "</title><style>" +
+    css +
+    '</style></head><body><div id="root"></div><script type="application/json" id="work">' +
+    JSON.stringify(previewOf(job)).replace(/</g, "\\u003c") +
+    "</script><script>" +
+    js.replace(/<\/script/gi, "<\\/script") +
+    "</script></body></html>"
+  );
+}
+function save(data: Blob, filename: string) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(data);
+  a.download = filename.replace(/[\/\\:*?"<>|]/g, "_");
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+export async function exportJob(
+  j: Job,
+  format: "pdf" | "docx" | "zip" | "html",
+) {
+  const name = (j.profile.name || "简历") + "_" + j.role,
+    pdf = () => request("print", resume(j));
+  if (format !== "html" && !resume(j).sections.length)
+    throw Error("请先在简历中选择至少一条经历");
+  if (format === "html")
+    return save(
+      new Blob([await html(j)], { type: "text/html;charset=utf-8" }),
+      titleOf(j) + ".html",
+    );
+  if (format === "docx") return save(await word(j), name + ".docx");
+  if (format === "pdf") return save(await pdf(), name + ".pdf");
+  const z = new JSZip(),
+    s = specs[j.kind];
+  z.file("01_定制简历.pdf", await pdf());
+  z.file("02_可编辑简历.docx", await word(j));
+  z.file("03_交互作品.html", await html(j));
+  z.file(
+    "04_面试提纲_仅自己查看.md",
+    "# " +
+      j.role +
+      " · " +
+      titleOf(j) +
+      "\n\n" +
+      s.pitch +
+      "\n\n## 演示顺序\n\n" +
+      s.steps.join(" → ") +
+      "\n\n## 关键取舍\n\n" +
+      s.trade +
+      "\n\n## 练习问题\n\n" +
+      questions(j)
+        .map((q, i) => i + 1 + ". " + q + "\n\n" + (j.answered[i] || ""))
+        .join("\n\n") +
+      "\n\n作品使用模拟数据，不能将模拟指标写成生产业绩。",
+  );
+  z.file(
+    "05_岗位分析_仅自己查看.md",
+    "# " +
+      j.role +
+      "\n\n" +
+      j.jd +
+      "\n\n## 入选材料与重合词\n\n" +
+      j.facts
+        .filter((f) => f.on)
+        .map(
+          (f) =>
+            "- " + f.text + "（" + (f.hit.join("、") || "需手动核实") + "）",
+        )
+        .join("\n") +
+      "\n\n## 原型体验记录\n\n" +
+      (j.verified ? "已触发关键交互" : "尚未完成关键交互") +
+      "。记录只代表本地演示。",
+  );
+  save(
+    await z.generateAsync({ type: "blob", compression: "DEFLATE" }),
+    name + "_求职包.zip",
+  );
+}
