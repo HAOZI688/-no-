@@ -1,0 +1,13 @@
+
+function teamHeader(s) {
+  return '<div class="tenant">'+button("team","团队 "+(s.team?"B":"A"))+
+    button("role",s.readonly?"只读成员":"管理员")+'</div>';
+}
+function changeAccess(s,op) {
+  if(op==="team") s.team=1-s.team;
+  else if(op==="role") s.readonly=!s.readonly;
+  else return false;
+  s.form=false;
+  s.message="当前为团队 "+(s.team?"B":"A")+(s.readonly?" · 只读成员":" · 管理员");
+  return true;
+}

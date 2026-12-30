@@ -12,7 +12,7 @@ export type Query = {
   jd: string;
   scenario: string;
   prompt: string;
-  purpose?: "design" | "coach";
+  purpose?: "design" | "coach" | "studio";
 };
 export type Generate = (input: Query) => Promise<{ answer: string }>;
 const empty: Config = { protocol: "openai", base: "", model: "", key: "" };
@@ -200,6 +200,7 @@ export function useModels() {
   const [config, set] = useState<Config | null>(null),
     [open, toggle] = useState(false);
   const [draft, edit] = useState<string | null>(null);
+  const [limit, setLimit] = useState(8000);
   const next = useRef<((s: string | null) => void) | null>(null);
   function resolve(text: string | null) {
     const fn = next.current;
@@ -210,6 +211,7 @@ export function useModels() {
   const generate: Generate = async (input) => {
     if (!config) return request("coach", input);
     if (next.current) throw Error("请先处理正在确认的请求");
+    setLimit(input.purpose === "studio" ? 40000 : 8000);
     const preview = redact(
       [
         input.prompt,
@@ -272,11 +274,15 @@ export function useModels() {
                 aria-label="待发送内容"
                 autoFocus
                 rows={10}
-                maxLength={8000}
+                maxLength={limit}
                 value={draft}
                 onChange={(e) => edit(e.target.value)}
               />
               <small>
+                {draft.length > limit
+                  ? `已超过 ${limit} 字符上限，请删减后再发送。`
+                  : null}
+                {limit > 8000 ? "本次包含项目源码及所选背景材料。" : null}
                 以下操作可能计费。已尝试遮盖常见邮箱、手机号和密钥，请自行检查姓名、公司、内部信息。删改只影响本次请求。
               </small>
               <div className="actions end">
@@ -285,7 +291,7 @@ export function useModels() {
                 </button>
                 <button
                   className="primary"
-                  disabled={!draft.trim() || draft.length > 8000}
+                  disabled={!draft.trim() || draft.length > limit}
                   onClick={() => resolve(draft)}
                 >
                   确认发送一次 <ArrowUpRight size={15} />

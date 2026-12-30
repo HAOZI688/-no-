@@ -64,6 +64,9 @@ import {
 } from "./projects";
 import { useModels, type Generate } from "./Models";
 import { sample } from "./sample";
+import { startStudio } from "./studio/create";
+import { Studio } from "./studio/Studio";
+import { Code2 } from "lucide-react";
 import { Compare } from "./Compare";
 import { Basis } from "./Basis";
 import {
@@ -215,7 +218,13 @@ function App() {
         say("已读取，请核对提取的文字");
       });
   }
-  function run(person = p, jtext = jd, jobTitle = role, firm = company) {
+  function run(
+    person = p,
+    jtext = jd,
+    jobTitle = role,
+    firm = company,
+    studio = false,
+  ) {
     const text = jtext.trim();
     if (text.length < 6 || /^https?:\/\/\S+$/.test(text)) {
       area.current?.focus();
@@ -223,7 +232,7 @@ function App() {
     }
     if (picked && !splitFacts(person.raw).includes(picked.raw))
       person = { ...blank, raw: picked.raw };
-    if (!person.raw.trim()) {
+    if (!person.raw.trim() && !studio) {
       edit(true);
       return;
     }
@@ -243,13 +252,32 @@ function App() {
         picked,
       );
       select("");
-      setJobs((old) => [job, ...old]);
+      const created = studio ? startStudio(job) : job;
+      setJobs((old) => [created, ...old]);
       JD("");
       Role("");
       Company("");
       SampleOn(false);
-      go("space", job.id);
+      go("space", created.id);
     });
+  }
+  function exampleStudio() {
+    const person: Profile = {
+      name: "林知夏",
+      contact: "",
+      sample: true,
+      raw: "客户服务 ｜ 参与服务工单的派发和处理流程设计，分析客户跟进记录。",
+    };
+    const job = startStudio(
+      construct(
+        person,
+        "负责城市充电站运维，设计巡检派单、进度跟进和故障处理流程。",
+        "新能源产品经理",
+        "",
+      ),
+    );
+    setJobs((old) => [job, ...old]);
+    go("space", job.id);
   }
   function update(delta: Partial<Job>) {
     setJobs((old) => old.map((j) => (j.id === id ? { ...j, ...delta } : j)));
@@ -294,6 +322,7 @@ function App() {
                     {j.role}
                   </b>
                   <small>
+                    {j.studio ? "代码作品 · " : ""}
                     {titleOf(j)}　
                     {j.profile.sample ? "示例简历" : j.profile.name}
                   </small>
@@ -495,6 +524,24 @@ function App() {
               </button>
             </div>
           </section>
+          <div className="studioLaunch">
+            <span>
+              <Code2 size={17} />
+              <b>项目工作室</b>
+              <small>用对话写代码，实时预览</small>
+            </span>
+            <div>
+              <button className="textBtn" onClick={exampleStudio}>
+                体验示例
+              </button>
+              <button
+                className="soft"
+                onClick={() => run(p, jd, role, company, true)}
+              >
+                用 JD 创建项目 <ArrowRight size={14} />
+              </button>
+            </div>
+          </div>
           <div className="private">
             <LockKeyhole size={13} />
             {models.remote
@@ -581,8 +628,29 @@ function App() {
           )}
         </main>
       )}
-      {page === "space" && current && (
+      {page === "space" && current?.studio && (
+        <Studio
+          j={current}
+          key={id}
+          update={update}
+          back={() => go("list")}
+          generate={models.generate}
+          settings={models.open}
+          output={output}
+          remote={models.remote}
+        />
+      )}
+      {page === "space" && current && !current.studio && (
         <Workspace
+          forkStudio={() => {
+            try {
+              const copy = startStudio(current, true);
+              setJobs((old) => [copy, ...old]);
+              go("space", copy.id);
+            } catch (e) {
+              say((e as Error).message);
+            }
+          }}
           key={id}
           j={current}
           update={update}
@@ -802,6 +870,7 @@ function App() {
 }
 type Props = {
   j: Job;
+  forkStudio: () => void;
   update: (d: Partial<Job>) => void;
   back: () => void;
   tab: number;
@@ -818,6 +887,7 @@ type Props = {
 
 function Workspace({
   j,
+  forkStudio,
   update,
   back,
   tab,
@@ -1075,6 +1145,14 @@ function Workspace({
           </span>
         </div>
         <div className="right">
+          <button
+            className="soft"
+            onClick={forkStudio}
+            title="保留当前方案，另建代码作品"
+          >
+            <Code2 size={16} />
+            项目工作室
+          </button>
           <button className="soft" onClick={preview}>
             <Eye size={16} />
             分享预览

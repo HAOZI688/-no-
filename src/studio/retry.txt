@@ -1,0 +1,16 @@
+
+function recover(s,row,op) {
+  if(op==="fail"&&row.stage<2) {
+    row.stage=3;
+    s.message="模拟处理失败，可重新执行";
+  } else if(op==="retry"&&row.stage===3) {
+    row.stage=1;
+    row.retries++;
+    s.message="已恢复处理 · 累计重试 "+row.retries+" 次";
+  }
+}
+function retryActions(row,i,readonly) {
+  const retry=row.stage===3;
+  return (row.stage!==2?button((retry?"retry:":"fail:")+i,retry?"重试":"模拟失败","warn",readonly):"")+
+    (row.retries?"<small>重试 "+row.retries+" 次</small>":"");
+}

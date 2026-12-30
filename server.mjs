@@ -8,6 +8,7 @@ process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const port = Number(process.env.PORT || 4868);
 const types = {
   "/": "text/html",
+  "/play.html": "text/html",
   "/style.css": "text/css",
   "/main.js": "text/javascript",
   "/share.js": "text/javascript",
@@ -36,7 +37,7 @@ async function pdf({ name, subtitle, sections }) {
   if (!Array.isArray(sections) || sections.length > 16)
     throw Error("请检查简历");
   const html =
-    '<!doctype html><meta charset="utf-8"><style>@page{size:A4;margin:16mm 17mm}body{font:11pt/1.75 "PingFang SC",sans-serif;color:#20262b;overflow-wrap:anywhere}header{border-bottom:2px solid #161f28;padding-bottom:16px}h1{font-size:24pt;margin:0 0 3px}p{margin:3px 0 7px;white-space:pre-wrap;break-inside:avoid}h2{margin:18px 0 6px;font-size:13pt;break-after:avoid;color:#a64018;border-left:4px solid #ef733f;padding-left:10px;line-height:1.28}</style><header><h1>' +
+    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>@page{size:A4;margin:16mm 17mm}body{font:11pt/1.75 "Heiti SC",sans-serif;color:#20262b;overflow-wrap:anywhere}header{border-bottom:2px solid #161f28;padding-bottom:16px}h1{font-size:24pt;margin:0 0 3px}p{margin:3px 0 7px;white-space:pre-wrap;break-inside:avoid}h2{margin:18px 0 6px;font-size:13pt;break-after:avoid;color:#a64018;border-left:4px solid #ef733f;padding-left:10px;line-height:1.28}</style><header><h1>' +
     escape(name) +
     "</h1>" +
     escape(subtitle) +
@@ -54,7 +55,11 @@ async function pdf({ name, subtitle, sections }) {
   try {
     const p = await b.newPage({ javaScriptEnabled: false });
     await p.setContent(html);
-    return await p.pdf({ preferCSSPageSize: true, printBackground: true });
+    return await p.pdf({
+      preferCSSPageSize: true,
+      printBackground: true,
+      tagged: true,
+    });
   } finally {
     await b.close();
   }
@@ -80,6 +85,13 @@ const server = createServer(async (req, res) => {
     res.end(JSON.stringify(x));
   };
   if (req.method === "GET" && Object.hasOwn(types, url)) {
+    if (url === "/play.html") {
+      // The HTML pins its bundled renderer by hash. No access to the app origin.
+      res.setHeader(
+        "Content-Security-Policy",
+        "sandbox allow-scripts; frame-ancestors 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'",
+      );
+    }
     res.setHeader("Content-Type", types[url] + "; charset=utf-8");
     return res.end(readFileSync("dist" + (url === "/" ? "/index.html" : url)));
   }

@@ -1,3 +1,5 @@
+import type { StudioData } from "./studio/types";
+import { current, interview } from "./studio/artifact";
 import {
   angles,
   jdFocus,
@@ -227,6 +229,7 @@ export type Fact = {
   sim: number;
 };
 export type Job = {
+  studio?: StudioData;
   project?: Project & { factId: number };
   design?: Flow;
   // undefined identifies V1 snapshots. null is an explicit exercise without a CV source.
@@ -336,6 +339,8 @@ export function menuFor(jd: string) {
   );
 }
 export function titleOf(j: Job) {
+  const version = current(j);
+  if (version) return version.app.title;
   const e = evidence(j);
   return (
     j.theme.trim() ||
@@ -539,6 +544,8 @@ export function previewOf(j: Job): Preview {
   };
 }
 export const questions = (j: Job) => {
+  const version = current(j);
+  if (version) return interview(j, version);
   const e = evidence(j),
     story = e ? angles[e.angle] : null;
   const p = activeProject(j),
@@ -599,7 +606,16 @@ export function resume(j: Job) {
       .map((f) => f.text.trim());
     if (lines.length) sections.push({ title, lines });
   }
-  if (hasClaim(j))
+  const version = current(j);
+  if (hasClaim(j) && version)
+    sections.push({
+      title: "个人作品 · " + version.app.title,
+      lines: [
+        j.contribution.trim(),
+        "模拟作品，AI 辅助制作。" + version.app.summary,
+      ],
+    });
+  else if (hasClaim(j))
     sections.push({
       title: "个人作品 · " + titleOf(j),
       lines: [

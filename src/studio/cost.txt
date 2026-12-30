@@ -1,0 +1,16 @@
+
+function calculate(s,ws,f) {
+  const valid = x => x.trim()!=="" && Number.isFinite(+x) && +x>=0 && +x<=1000000;
+  if(![f.units,f.price,f.budget].every(valid)) { s.message="请输入 0 至 100 万之间的有效数字"; return; }
+  ws.cost = {units:+f.units,price:+f.price,budget:+f.budget};
+}
+function costView(c,readonly) {
+  const spend = c.units*c.price;
+  const field=(key,name)=>'<label>'+name+'<input type="number" min="0" name="'+key+'" value="'+c[key]+'"></label>';
+  return '<main><h2>模型成本分析</h2><section class="entry">'+
+    field("units","月用量（万次）")+field("price","每万次价格（元）")+field("budget","预算上限（元）")+
+    button("calc","重新计算","primary",readonly)+'</section><article class="stats">'+
+    '<section class="stat"><small>预计月支出</small><strong>¥'+spend.toFixed(2)+'</strong></section>'+
+    '<section class="stat"><small>'+(spend>c.budget?"超出预算":"剩余预算")+'</small><strong>¥'+Math.abs(spend-c.budget).toFixed(2)+'</strong></section>'+
+    '</article><progress max="'+Math.max(c.budget,1)+'" value="'+spend+'"></progress><p>模拟月支出 = 万次用量 × 每万次价格</p></main>';
+}

@@ -1,0 +1,70 @@
+
+function init() {
+  const space = () => ({
+    cost: { units: 100, price: 3, budget: 400 },
+    boards: config.pages.map(p => p.rows.map((cells,i) => ({
+      cells, stage: [0,1,2,0,1][i%5], retries: 0
+    })))
+  });
+  const teams = [space(), space()];
+  for(const board of teams[1].boards) board.splice(2);
+  return { teams, team: 0, readonly: false, page: 0, form: false, message: "" };
+}
+
+function update(s, action, fields) {
+  const [op, index] = action.split(":");
+  const ws = s.teams[s.team];
+  const rows = ws.boards[s.page];
+  const row = rows?.[Number(index)];
+  s.message = "";
+  if(op === "page") { s.page = Number(index); s.form = false; }
+  else if(op === "cancel") s.form = false;
+  else if(config.team && changeAccess(s,op)) return s;
+  else if(s.readonly) s.message = "当前是只读视角";
+  else if(op === "new") s.form = true;
+  else if(op === "save") {
+    const cells = config.pages[s.page].columns.map((_,i) => (fields["c"+i]||"").trim());
+    if(!cells[0]) { s.message = "请至少填写第一个字段"; return s; }
+    if(rows.length>=25) { s.message = "本次演示最多 25 条记录"; return s; }
+    rows.unshift({cells, stage: 0, retries: 0}); s.form = false;
+    s.message = "已添加一条待办";
+  }
+  else if(op === "next" && row && row.stage !== 3) {
+    row.stage = (row.stage+1)%3;
+    s.message = ["已重新打开","已开始处理","已办结"][row.stage];
+  }
+  else if(config.cost && op === "calc") calculate(s,ws,fields);
+  else if(config.retry && row) recover(s,row,op);
+  return s;
+}
+
+function escapeText(v) {
+  return String(v??"").replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+}
+function button(id,label,cls="",disabled=false) {
+  return '<button class="'+cls+'" data-action="'+id+'" '+(disabled?"disabled":"")+'>'+escapeText(label)+'</button>';
+}
+function render(s) {
+  const ws=s.teams[s.team], p=config.pages[s.page];
+  const top='<header><div class="logo">▦</div><h1>'+escapeText(config.title)+'</h1>'+
+    (config.team?teamHeader(s):'<small>模拟环境</small>')+'</header>';
+  const tab=(i,name)=>button("page:"+i,name,s.page===i?"selected":"");
+  const nav='<nav>'+config.pages.map((p,i)=>tab(i,p.name)).join("")+
+    (config.cost?tab(config.pages.length,"模型成本分析"):"")+'</nav>';
+  const note=s.message?'<p class="info">'+escapeText(s.message)+'</p>':"";
+  if(config.cost && !p) return top+nav+note+costView(ws.cost,s.readonly);
+  const rows=ws.boards[s.page], count=i=>rows.filter(r=>r.stage===i).length;
+  const stat=(name,v,k)=>'<section class="stat s'+k+'"><small>'+name+'</small><strong>'+v+'</strong></section>';
+  const stats='<article class="stats">'+stat("全部记录",rows.length,0)+stat("处理中",count(1),1)+stat("已办结",count(2),2)+(config.retry?stat("异常",count(3),3):"")+'</article>';
+  const form=s.form?'<section class="entry">'+p.columns.map((c,i)=>'<label>'+escapeText(c)+'<input name="c'+i+'" maxlength="42" placeholder="填写'+escapeText(c).replaceAll('"','')+'"></label>').join("")+
+     button("save","保存记录","primary")+button("cancel","取消")+'</section>':"";
+  const heading='<div class="heading"><h2>'+escapeText(p.name)+'</h2>'+button("new","＋ 新增","primary",s.readonly)+'</div>';
+  const head='<thead><tr>'+p.columns.map(c=>'<th>'+escapeText(c)+'</th>').join("")+'<th>状态</th><th>操作</th></tr></thead>';
+  const body=rows.map((r,i)=>{
+    const badge='<span class="status c'+r.stage+'">'+["待处理","处理中","已办结","异常"][r.stage]+'</span>';
+    const main=r.stage===3?"":button("next:"+i,["开始处理","办结","重新打开"][r.stage],"link",s.readonly);
+    const more=config.retry?retryActions(r,i,s.readonly):"";
+    return '<tr>'+r.cells.map(v=>'<td>'+escapeText(v||"—")+'</td>').join("")+'<td>'+badge+'</td><td class="tools">'+main+more+'</td></tr>';
+  }).join("");
+  return top+nav+'<main>'+stats+heading+note+form+'<div class="grid"><table>'+head+'<tbody>'+body+'</tbody></table></div></main>';
+}
