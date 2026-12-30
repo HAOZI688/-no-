@@ -342,10 +342,16 @@ export function splitFacts(raw: string) {
 }
 export function parseProfile(raw: string): Profile {
   const lines = splitFacts(raw);
-  const name =
+  const proposed =
     raw.match(/姓名[：:\s]+([\u4e00-\u9fa5·]{2,6})/)?.[1] ||
     lines[0]?.match(/^[\u4e00-\u9fa5·]{2,4}(?=\s|$|[|｜])/u)?.[0] ||
     "";
+  const name =
+    /^(个人简历|简历|工作经历|工作经验|个人简介|教育背景|项目经历|联系方式|个人信息|求职意向)$/.test(
+      proposed,
+    )
+      ? ""
+      : proposed;
   const contact = [
     raw.match(/\b1[3-9]\d{9}\b/)?.[0],
     raw.match(/[\w.+-]+@[\w.-]+\.[a-z]+/i)?.[0],
@@ -401,18 +407,34 @@ export function construct(
     f.sim * 4 +
     f.hit.length * 0.25 +
     specs[kind].tags.filter((t) => includes(f.text, t)).length * 0.55;
-  facts.sort((a, b) => score(b) - score(a) || a.id - b.id);
+  // Keep dated positions and their following bullets in the order the author supplied.
+  // Only independent project snippets can be reordered without losing attribution.
+  const order = [
+    "相关经历",
+    "工作经历",
+    "项目经历",
+    "个人简介",
+    "教育背景",
+    "专业技能",
+    "其他信息",
+  ];
+  facts.sort(
+    (a, b) =>
+      order.indexOf(a.group) - order.indexOf(b.group) ||
+      (a.group === "相关经历" ? score(b) - score(a) : 0) ||
+      a.id - b.id,
+  );
   const used: Record<string, number> = {};
   facts.forEach((f) => {
     const max =
       (
         {
           个人简介: 1,
-          工作经历: 5,
+          工作经历: 160,
           相关经历: 4,
           教育背景: 2,
           专业技能: 2,
-          项目经历: 4,
+          项目经历: 160,
           其他信息: 1,
         } as Record<string, number>
       )[f.group] || 2;

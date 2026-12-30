@@ -169,6 +169,14 @@ try {
     if (status.native) await sees("本机中文语义模型");
     await sees("教育背景");
     await sees("工作经历");
+    const position = await page
+      .locator(".paper section")
+      .filter({ hasText: "工作经历" })
+      .innerText();
+    assert.ok(
+      position.indexOf("示例科技") >= 0 &&
+        position.indexOf("示例科技") < position.indexOf("面向企业软件"),
+    );
     if (i === 1 && status.llm) {
       await btn("AI 改写").first().click();
       await page.locator(".rewrite").waitFor({ timeout: 65000 });
